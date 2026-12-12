@@ -328,7 +328,7 @@ export default function MesaClientePage() {
     <div className="min-h-screen bg-[#FAF6F0] pb-28 text-[#1A1411]">
       {/* Header oscuro elegante */}
       <header className="sticky top-0 z-30 bg-[#1A1411]/95 backdrop-blur-md text-[#FAF6F0] border-b border-white/10">
-        <div className="max-w-4xl mx-auto px-4 h-16 flex items-center justify-between">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div>
             <Link to="/" className="font-display font-bold text-lg leading-none block">
               Sabores Milenarios
@@ -362,7 +362,7 @@ export default function MesaClientePage() {
         </div>
 
         {/* Tabs */}
-        <div className="max-w-4xl mx-auto px-4 flex gap-6 border-t border-white/10 text-xs uppercase tracking-wider">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex gap-6 border-t border-white/10 text-xs uppercase tracking-wider">
           <button
             onClick={() => setTabVista('carta')}
             className={`py-3 font-bold border-b-2 transition-colors ${
@@ -393,7 +393,8 @@ export default function MesaClientePage() {
         </div>
       )}
 
-      <main className="max-w-4xl mx-auto px-4 pt-5 space-y-6">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 grid lg:grid-cols-12 gap-7 items-start">
+        <div className="lg:col-span-8 space-y-6">
         {tabVista === 'carta' ? (
           <>
             {/* Carrusel Split de Principales Platos del Día (imagen limpia al lado) */}
@@ -670,10 +671,111 @@ export default function MesaClientePage() {
             )}
           </section>
         )}
+        </div>
+
+        {/* Columna derecha persistente en Desktop: Tu Comanda (Artboard 2 de Paper) */}
+        <aside className="hidden lg:flex lg:col-span-4 flex-col bg-white rounded-3xl border border-[#1A1411]/10 shadow-xs sticky top-28 overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#1A1411]/10 flex items-center justify-between">
+            <h2 className="font-display font-bold text-xl">Tu Comanda</h2>
+            <span className="text-xs font-bold text-[#B84A27]">{mesaCodigo}</span>
+          </div>
+
+          <div className="p-5 space-y-4 max-h-[55vh] overflow-y-auto">
+            {carrito.items.length === 0 ? (
+              <div className="py-8 text-center space-y-2">
+                <ShoppingBag className="w-8 h-8 text-[#1A1411]/25 mx-auto" />
+                <p className="text-xs text-[#1A1411]/55">
+                  Agrega platos de la carta o pídele recomendaciones al Asistente IA.
+                </p>
+              </div>
+            ) : (
+              <>
+                {carrito.items.map((it) => (
+                  <div key={it.id} className="p-3 rounded-2xl bg-[#FAF6F0] border border-[#1A1411]/8 flex items-center gap-3">
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-xs truncate">{it.nombre}</p>
+                      <p className="text-xs text-[#B84A27] font-bold tabular-nums">{formatPEN(it.subtotal)}</p>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button onClick={() => actualizarCantidad(it.id, it.cantidad - 1)} className="w-6 h-6 rounded-full bg-white border border-[#1A1411]/10 flex items-center justify-center">
+                        <Minus className="w-3 h-3" />
+                      </button>
+                      <span className="w-5 text-center text-xs font-bold">{it.cantidad}</span>
+                      <button onClick={() => actualizarCantidad(it.id, it.cantidad + 1)} className="w-6 h-6 rounded-full bg-white border border-[#1A1411]/10 flex items-center justify-center">
+                        <Plus className="w-3 h-3" />
+                      </button>
+                      <button onClick={() => eliminarItem(it.id)} className="p-1 text-rose-600">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+
+                <div className="flex gap-2 pt-1">
+                  <input
+                    type="text"
+                    value={codigoPromo}
+                    onChange={(e) => setCodigoPromo(e.target.value)}
+                    placeholder="Código (BIENVENIDA10)"
+                    className="flex-1 px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#1A1411]/15 text-xs uppercase"
+                  />
+                  <button type="button" onClick={aplicarPromo} className="px-3.5 py-2 rounded-xl bg-[#2E4736] text-white text-xs font-semibold">
+                    Aplicar
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  {['YAPE', 'PLIN', 'TARJETA', 'EFECTIVO'].map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setMetodoPago(m)}
+                      className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border ${
+                        metodoPago === m
+                          ? 'bg-[#B84A27] text-white border-[#B84A27]'
+                          : 'bg-[#FAF6F0] text-[#1A1411] border-[#1A1411]/12'
+                      }`}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className="p-5 border-t border-[#1A1411]/10 space-y-3 bg-[#FAF6F0]/40">
+            <div className="space-y-1 text-xs">
+              <div className="flex justify-between">
+                <span>Subtotal</span>
+                <span className="tabular-nums">{formatPEN(carrito.subtotal)}</span>
+              </div>
+              {carrito.descuento > 0 && (
+                <div className="flex justify-between text-[#2E4736] font-semibold">
+                  <span>Descuento</span>
+                  <span className="tabular-nums">- {formatPEN(carrito.descuento)}</span>
+                </div>
+              )}
+              <div className="flex justify-between text-base font-bold pt-1 border-t border-[#1A1411]/10">
+                <span>Total a pagar</span>
+                <span className="text-[#B84A27] tabular-nums">{formatPEN(carrito.total)}</span>
+              </div>
+            </div>
+
+            <button
+              disabled={procesandoPago || carrito.items.length === 0}
+              onClick={confirmarYPagar}
+              className="w-full py-3 rounded-full bg-[#B84A27] text-white font-semibold text-sm hover:bg-[#96381A] disabled:opacity-45 inline-flex items-center justify-center gap-2"
+            >
+              <CreditCard className="w-4 h-4" />
+              {procesandoPago ? 'Confirmando...' : `Confirmar y pagar ${formatPEN(carrito.total)}`}
+            </button>
+          </div>
+        </aside>
       </main>
 
       {carrito.cantidadTotal > 0 && (
-        <div className="fixed bottom-20 sm:bottom-5 inset-x-4 z-30 max-w-4xl mx-auto">
+        <div className="lg:hidden fixed bottom-20 sm:bottom-5 inset-x-4 z-30 max-w-4xl mx-auto">
           <button
             onClick={() => setCarritoAbierto(true)}
             className="w-full py-3.5 px-5 rounded-full bg-[#1A1411] text-[#FAF6F0] shadow-2xl border border-[#C89B3C]/30 flex items-center justify-between hover:bg-[#2B211C] transition-colors"
