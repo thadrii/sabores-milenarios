@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import {
   LayoutDashboard, BookOpen, UtensilsCrossed, ClipboardList, Tag, Users, Star,
-  BarChart3, Download, Sparkles, LogOut, Plus, CheckCircle2, Menu, X
+  BarChart3, Download, Sparkles, LogOut, Plus, Menu, X, QrCode
 } from 'lucide-react'
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, LineChart, Line
@@ -12,12 +12,14 @@ import { useAuth } from '../../context/AuthContext'
 import { useSocket } from '../../hooks/useSocket'
 import { formatPEN, formatFechaLima, formatHoraLima } from '../../utils/formato'
 import { EstadoPedidoBadge, EstadoPagoBadge } from '../../components/EstadoBadge'
+import { MesaQRCard } from '../../components/MesaQRModal'
 import AsistenteDrawer from '../asistente/AsistenteDrawer'
 
 const TABS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'carta', label: 'Carta del Día', icon: BookOpen },
   { id: 'platos', label: 'Gestión de Platos', icon: UtensilsCrossed },
+  { id: 'mesas', label: 'Mesas y QR', icon: QrCode },
   { id: 'pedidos', label: 'Pedidos', icon: ClipboardList },
   { id: 'promociones', label: 'Promociones', icon: Tag },
   { id: 'usuarios', label: 'Personal y Usuarios', icon: Users },
@@ -43,6 +45,7 @@ export default function AdminPage() {
   const [filtroEstadoPedido, setFiltroEstadoPedido] = useState('')
   const [promociones, setPromociones] = useState([])
   const [usuarios, setUsuarios] = useState([])
+  const [mesas, setMesas] = useState([])
   const [resenasData, setResenasData] = useState({ total: 0, promedioGeneral: 0, resenas: [] })
 
   // Formularios
@@ -66,7 +69,7 @@ export default function AdminPage() {
 
   const cargarTodo = useCallback(async () => {
     try {
-      const [resData, cData, pData, catData, pedData, prData, uData, rData] = await Promise.all([
+      const [resData, cData, pData, catData, pedData, prData, uData, rData, mData] = await Promise.all([
         apiFetch(`/api/dashboard/resumen?periodo=${periodo}`),
         apiFetch('/api/cartas'),
         apiFetch('/api/platos'),
@@ -74,7 +77,8 @@ export default function AdminPage() {
         apiFetch('/api/pedidos'),
         apiFetch('/api/promociones'),
         apiFetch('/api/usuarios'),
-        apiFetch('/api/resenas')
+        apiFetch('/api/resenas'),
+        apiFetch('/api/mesas')
       ])
       setResumen(resData)
       setCartas(cData)
@@ -88,6 +92,7 @@ export default function AdminPage() {
       setPromociones(prData)
       setUsuarios(uData)
       setResenasData(rData)
+      setMesas(mData)
     } catch (err) {
       notificar(err.message)
     }
@@ -610,6 +615,30 @@ export default function AdminPage() {
                       </div>
                     </div>
                   </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {tab === 'mesas' && (
+            <div className="space-y-4">
+              <div className="bg-white p-4 rounded-2xl border border-[#241B15]/10 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-display font-bold text-lg">Códigos QR del Salón</h3>
+                  <p className="text-xs text-[#241B15]/60">
+                    Cada código QR enlaza directamente a la carta de su mesa. Imprime o abre cualquier mesa para probar.
+                  </p>
+                </div>
+                <button
+                  onClick={() => window.print()}
+                  className="px-4 py-2 rounded-xl bg-[#241B15] text-white text-xs font-semibold"
+                >
+                  Imprimir página de QR
+                </button>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+                {mesas.map((m) => (
+                  <MesaQRCard key={m.id} mesa={m} compact />
                 ))}
               </div>
             </div>

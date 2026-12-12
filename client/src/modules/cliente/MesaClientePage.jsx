@@ -620,7 +620,7 @@ export default function MesaClientePage() {
       </main>
 
       {carrito.cantidadTotal > 0 && (
-        <div className="fixed bottom-5 inset-x-4 z-30 max-w-4xl mx-auto">
+        <div className="fixed bottom-20 sm:bottom-5 inset-x-4 z-30 max-w-4xl mx-auto">
           <button
             onClick={() => setCarritoAbierto(true)}
             className="w-full py-3.5 px-5 rounded-full bg-[#1A1411] text-[#FAF6F0] shadow-2xl border border-[#C89B3C]/30 flex items-center justify-between hover:bg-[#2B211C] transition-colors"
@@ -635,6 +635,31 @@ export default function MesaClientePage() {
           </button>
         </div>
       )}
+
+      {/* Barra de navegación inferior fija en móvil */}
+      <nav className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-[#1A1411] text-[#FAF6F0] border-t border-white/10 h-16 px-4 grid grid-cols-3 items-center text-[11px] font-semibold">
+        <button
+          onClick={() => setTabVista('carta')}
+          className={`flex flex-col items-center justify-center gap-1 ${tabVista === 'carta' ? 'text-[#C89B3C]' : 'text-[#FAF6F0]/70'}`}
+        >
+          <Utensils className="w-4 h-4" />
+          <span>Carta</span>
+        </button>
+        <button
+          onClick={() => setAsistenteAbierto(true)}
+          className="flex flex-col items-center justify-center gap-1 text-[#FAF6F0]/85"
+        >
+          <Sparkles className="w-4 h-4 text-[#B84A27]" />
+          <span>Asistente</span>
+        </button>
+        <button
+          onClick={() => setTabVista('seguimiento')}
+          className={`flex flex-col items-center justify-center gap-1 relative ${tabVista === 'seguimiento' ? 'text-[#C89B3C]' : 'text-[#FAF6F0]/70'}`}
+        >
+          <ShoppingBag className="w-4 h-4" />
+          <span>Pedidos {pedidos.length > 0 ? `(${pedidos.length})` : ''}</span>
+        </button>
+      </nav>
 
       {/* Modal detalle plato */}
       {platoModal && (

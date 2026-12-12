@@ -74,9 +74,9 @@ export default function CocinaPage() {
   const listos = pedidos.filter((p) => p.estadoPedido === 'LISTO')
 
   const columnas = [
-    { titulo: 'Pedidos nuevos', lista: nuevos, accent: 'border-sky-500', badge: 'bg-sky-100 text-sky-900' },
-    { titulo: 'En preparación', lista: enPrep, accent: 'border-[#B84A27]', badge: 'bg-[#B84A27]/15 text-[#96381A]' },
-    { titulo: 'Listos para mozo', lista: listos, accent: 'border-[#3E5641]', badge: 'bg-[#3E5641]/15 text-[#3E5641]' }
+    { titulo: 'Pedidos nuevos', lista: nuevos, accent: 'border-sky-500', badge: 'bg-sky-500/20 text-sky-200 border border-sky-400/30' },
+    { titulo: 'En preparación', lista: enPrep, accent: 'border-[#B84A27]', badge: 'bg-[#B84A27]/30 text-orange-200 border border-[#B84A27]/50' },
+    { titulo: 'Listos para mozo', lista: listos, accent: 'border-[#3E5641]', badge: 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/30' }
   ]
 
   return (

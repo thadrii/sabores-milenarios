@@ -10,7 +10,7 @@ const platoSchema = z.object({
   nombre: z.string().trim().min(2).max(100),
   descripcion: z.string().trim().min(5).max(500),
   precioBase: z.coerce.number().positive(),
-  imagenUrl: z.string().trim().url('Debe ser una URL de imagen válida'),
+  imagenUrl: z.string().trim().min(1, 'Debe indicar una URL o ruta de imagen'),
   ingredientes: z.array(z.string()).optional().default([]),
   alergenos: z.array(z.string()).optional().default([]),
   etiquetas: z.array(z.string()).optional().default([]),
