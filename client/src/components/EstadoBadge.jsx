@@ -10,8 +10,8 @@ const ESTADOS_PEDIDO = {
 
 const ESTADOS_PAGO = {
   PENDIENTE: { label: 'Pago pendiente', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
-  APROBADO: { label: 'Pago aprobado', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  SIMULADO: { label: 'Pago simulado (Demo)', cls: 'bg-purple-50 text-purple-800 border-purple-200' },
+  APROBADO: { label: 'Pagado', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  SIMULADO: { label: 'Pagado', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   RECHAZADO: { label: 'Pago rechazado', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
   REEMBOLSADO: { label: 'Reembolsado', cls: 'bg-stone-100 text-stone-700 border-stone-200' }
 }

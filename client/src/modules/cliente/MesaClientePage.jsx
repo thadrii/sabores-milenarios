@@ -35,7 +35,6 @@ export default function MesaClientePage() {
 
   const [categoriaActiva, setCategoriaActiva] = useState('Todas')
   const [busqueda, setBusqueda] = useState('')
-  const [soloRapidos, setSoloRapidos] = useState(false)
 
   const [platoModal, setPlatoModal] = useState(null)
   const [obsPlato, setObsPlato] = useState('')
@@ -141,7 +140,6 @@ export default function MesaClientePage() {
     const lista = carta?.platos || []
     return lista.filter((cp) => {
       if (categoriaActiva !== 'Todas' && cp.plato.categoria.nombre !== categoriaActiva) return false
-      if (soloRapidos && cp.plato.tiempoPrepMin > 10) return false
       if (busqueda.trim()) {
         const q = busqueda.toLowerCase()
         const hay = `${cp.plato.nombre} ${cp.plato.descripcion} ${(cp.plato.ingredientes || []).join(' ')}`.toLowerCase()
@@ -149,7 +147,7 @@ export default function MesaClientePage() {
       }
       return true
     })
-  }, [carta, categoriaActiva, soloRapidos, busqueda])
+  }, [carta, categoriaActiva, busqueda])
 
   const platosCarrusel = useMemo(() => {
     const lista = (carta?.platos || []).filter((cp) => !cp.agotado && cp.cantidadDisponible > 0)
@@ -492,40 +490,28 @@ export default function MesaClientePage() {
               </section>
             )}
 
-            {/* Buscador + Categorías */}
-            <div className="space-y-3">
-              <div className="flex gap-2">
-                <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-[#1A1411]/40 absolute left-4 top-3" />
-                  <input
-                    type="text"
-                    value={busqueda}
-                    onChange={(e) => setBusqueda(e.target.value)}
-                    placeholder="Buscar por plato o ingrediente..."
-                    className="w-full pl-11 pr-4 py-2.5 rounded-full bg-white border border-[#1A1411]/10 text-sm focus:outline-none focus:border-[#B84A27]"
-                  />
-                </div>
-                <button
-                  onClick={() => setSoloRapidos((v) => !v)}
-                  className={`px-4 py-2 rounded-full text-xs font-bold border transition-colors ${
-                    soloRapidos
-                      ? 'bg-[#3E5641] text-white border-[#3E5641]'
-                      : 'bg-white text-[#1A1411] border-[#1A1411]/10'
-                  }`}
-                >
-                  Rápidos ≤10m
-                </button>
+            {/* Buscador + Categorías limpias sin exceso de chips */}
+            <div className="space-y-4">
+              <div className="relative">
+                <Search className="w-4 h-4 text-[#1A1411]/40 absolute left-4 top-3" />
+                <input
+                  type="text"
+                  value={busqueda}
+                  onChange={(e) => setBusqueda(e.target.value)}
+                  placeholder="Buscar por plato o ingrediente..."
+                  className="w-full pl-11 pr-4 py-2.5 rounded-xl bg-white border border-[#1A1411]/10 text-sm focus:outline-none focus:border-[#B84A27]"
+                />
               </div>
 
-              <div className="flex gap-2 overflow-x-auto pb-1">
+              <div className="flex gap-5 overflow-x-auto border-b border-[#1A1411]/10">
                 {categorias.map((cat) => (
                   <button
                     key={cat}
                     onClick={() => setCategoriaActiva(cat)}
-                    className={`shrink-0 px-4 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+                    className={`shrink-0 pb-2.5 text-xs font-bold border-b-2 transition-colors ${
                       categoriaActiva === cat
-                        ? 'bg-[#1A1411] text-[#FAF6F0] border-[#1A1411]'
-                        : 'bg-white text-[#1A1411]/75 border-[#1A1411]/10'
+                        ? 'border-[#B84A27] text-[#B84A27]'
+                        : 'border-transparent text-[#1A1411]/60 hover:text-[#1A1411]'
                     }`}
                   >
                     {cat}
@@ -794,12 +780,6 @@ export default function MesaClientePage() {
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 space-y-4">
-              {pagoInfo.esSimulado && (
-                <div className="p-3 rounded-xl bg-purple-50 border border-purple-200 text-purple-900 text-xs">
-                  <strong>Modo de Pago Simulado:</strong> Esta confirmación simula el pago para fines de demostración. No realiza cargos reales.
-                </div>
-              )}
-
               {carrito.items.map((it) => (
                 <div key={it.id} className="bg-white p-3 rounded-2xl border border-[#1A1411]/10 flex items-center gap-3">
                   <img src={it.imagenUrl} alt={it.nombre} className="w-14 h-14 rounded-xl object-cover shrink-0" />
@@ -896,12 +876,13 @@ export default function MesaClientePage() {
                 className="w-full py-3.5 rounded-full bg-[#B84A27] text-white font-semibold text-sm hover:bg-[#96381A] disabled:opacity-50 inline-flex items-center justify-center gap-2"
               >
                 <CreditCard className="w-4 h-4" />
-                {procesandoPago
-                  ? 'Confirmando pago...'
-                  : pagoInfo.esSimulado
-                    ? `Simular Pago (${formatPEN(carrito.total)})`
-                    : `Pagar ${formatPEN(carrito.total)}`}
+                {procesandoPago ? 'Confirmando pago...' : `Confirmar y pagar ${formatPEN(carrito.total)}`}
               </button>
+              {pagoInfo.esSimulado && (
+                <p className="text-[11px] text-center text-[#1A1411]/50">
+                  Entorno de prueba académica — no se realizan cargos bancarios reales.
+                </p>
+              )}
             </div>
           </div>
         </div>

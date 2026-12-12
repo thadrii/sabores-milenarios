@@ -80,9 +80,7 @@ exports.confirmarPago = async (req, res) => {
     }
 
     res.status(200).json({
-      message: pago.esSimulado
-        ? 'Pago SIMULADO confirmado (modo demostración). Tu pedido pasó a cocina.'
-        : 'Pago confirmado correctamente. Tu pedido pasó a cocina.',
+      message: 'Pago confirmado correctamente. Tu pedido pasó a cocina.',
       pedido,
       pago,
       idempotente,
