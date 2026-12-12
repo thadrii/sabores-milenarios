@@ -72,15 +72,15 @@ export default function HomePage() {
               </Link>
             )}
             <a href="#carta-preview" className="hidden md:inline-block text-xs font-semibold text-[#FAF6F0]/80 hover:text-white">
-              La Carta
+              Destacados
             </a>
-            <Link
-              to="/mesa/MESA-01"
+            <a
+              href="#mesas-qr"
               className="px-4 py-2 rounded-full bg-[#B84A27] text-white text-xs font-semibold hover:bg-[#96381A] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
             >
-              <span>Ver Carta</span>
+              <span>Elegir mesa</span>
               <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
+            </a>
           </div>
         </div>
       </header>
