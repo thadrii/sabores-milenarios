@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
-import { Sparkles, Send, X, Plus, Bot, Info } from 'lucide-react'
+import { toast } from 'sonner'
+import { Sparkles, Send, X, Plus, Bot, Info, CheckCircle2 } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import { apiFetch } from '../../services/api'
 import { formatPEN } from '../../utils/formato'
@@ -81,6 +82,7 @@ export default function AsistenteDrawer({
       setModoDemo(Boolean(data.modoDemo))
       if (data.carritoActualizado && onCarritoActualizado) {
         onCarritoActualizado(data.carritoActualizado)
+        toast.success('El asistente actualizó tu comanda')
       }
 
       setMensajes((prev) => [
@@ -89,7 +91,8 @@ export default function AsistenteDrawer({
           emisor: 'ASISTENTE',
           contenido: data.mensaje,
           productos: data.productosRecomendados || [],
-          proveedor: data.proveedorUsado
+          proveedor: data.proveedorUsado,
+          actualizoCarrito: Boolean(data.carritoActualizado)
         }
       ])
     } catch (err) {
@@ -160,6 +163,12 @@ export default function AsistenteDrawer({
                     <div className="prose prose-sm max-w-none text-[#241B15] space-y-2 [&>p]:my-0 [&>p+p]:mt-2 [&>ul]:my-1.5 [&>ul]:list-disc [&>ul]:pl-4 [&>ol]:my-1.5 [&>ol]:list-decimal [&>ol]:pl-4 [&_li]:my-0.5 [&_strong]:font-bold [&_strong]:text-[#241B15]">
                       <ReactMarkdown>{m.contenido}</ReactMarkdown>
                     </div>
+                    {m.actualizoCarrito && (
+                      <div className="mt-2 pt-1.5 border-t border-[#3E5641]/15 flex items-center gap-1 text-[11px] font-semibold text-[#3E5641]">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Comanda actualizada</span>
+                      </div>
+                    )}
                   </>
                 ) : (
                   <p className="whitespace-pre-line">{m.contenido}</p>

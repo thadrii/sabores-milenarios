@@ -12,7 +12,13 @@ const confirmarPagoSchema = z.object({
   metodo: z.enum(['YAPE', 'PLIN', 'TARJETA', 'EFECTIVO', 'SIMULADO']).optional().default('SIMULADO'),
   idempotencyKey: z.string().min(6).max(120).optional(),
   sourceId: z.string().optional(),
-  email: z.string().email().optional()
+  email: z.string().email().optional(),
+  comprobante: z.object({
+    tipo: z.enum(['BOLETA', 'FACTURA']).optional().default('BOLETA'),
+    numeroDocumento: z.string().max(15).optional().default(''),
+    nombreCliente: z.string().max(120).optional().default(''),
+    direccionFiscal: z.string().max(180).optional().default('')
+  }).optional()
 })
 
 // Permite sesión de cliente (QR) o staff autenticado

@@ -86,3 +86,19 @@
 .admin-boardui-dark tr:hover {
   background-color: rgba(255, 255, 255, 0.04) !important;
 }
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #comprobante-imprimible,
+  #comprobante-imprimible * {
+    visibility: visible;
+  }
+  #comprobante-imprimible {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+  }
+}

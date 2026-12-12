@@ -15,6 +15,7 @@ import { useSocket } from '../../hooks/useSocket'
 import { formatPEN, formatFechaLima, formatHoraLima } from '../../utils/formato'
 import { EstadoPedidoBadge, EstadoPagoBadge } from '../../components/EstadoBadge'
 import { MesaQRCard } from '../../components/MesaQRModal'
+import ComprobanteModal from '../../components/ComprobanteModal'
 import AsistenteDrawer from '../asistente/AsistenteDrawer'
 
 const NAV_GROUPS = [
@@ -106,6 +107,7 @@ export default function AdminPage() {
   const [filtroEstadoPedido, setFiltroEstadoPedido] = useState('')
   const [filtroEstadoPago, setFiltroEstadoPago] = useState('')
   const [pedidoDetalle, setPedidoDetalle] = useState(null)
+  const [comprobanteModal, setComprobanteModal] = useState(null)
 
   const [nuevaCarta, setNuevaCarta] = useState({ fecha: '', titulo: '', estado: 'BORRADOR' })
   const [platoCartaForm, setPlatoCartaForm] = useState({ platoId: '', precioDia: '', cantidadDisponible: 20, esPlatoDelDia: false })
@@ -1343,9 +1345,14 @@ export default function AdminPage() {
               <button onClick={() => setPedidoDetalle(null)}><X className="w-5 h-5" /></button>
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2 items-center">
               <EstadoPedidoBadge estado={pedidoDetalle.estadoPedido} />
               <EstadoPagoBadge estado={pedidoDetalle.estadoPago} />
+              {pedidoDetalle.pagos?.[0]?.comprobante && (
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                  {pedidoDetalle.pagos[0].comprobante}
+                </span>
+              )}
             </div>
 
             <div className="space-y-1.5 text-xs border-y border-[#1A1411]/10 py-3">
@@ -1361,6 +1368,16 @@ export default function AdminPage() {
               </div>
             </div>
 
+            {pedidoDetalle.pagos?.length > 0 && (
+              <button
+                onClick={() => setComprobanteModal(pedidoDetalle)}
+                className="w-full py-2 rounded-lg bg-[#B84A27] text-white text-xs font-bold hover:bg-[#96381A] inline-flex items-center justify-center gap-1.5"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                Ver / Imprimir Comprobante
+              </button>
+            )}
+
             {['PENDIENTE_PAGO', 'CONFIRMADO'].includes(pedidoDetalle.estadoPedido) && (
               <button
                 onClick={() => cambiarEstadoPedidoAdmin(pedidoDetalle.id, 'CANCELADO')}
@@ -1372,6 +1389,11 @@ export default function AdminPage() {
           </div>
         </div>
       )}
+
+      <ComprobanteModal
+        pedido={comprobanteModal}
+        onCerrar={() => setComprobanteModal(null)}
+      />
 
       <AsistenteDrawer
         abierto={asistenteAbierto}

@@ -158,7 +158,7 @@ class PedidoService {
     return pedido
   }
 
-  async confirmarPago({ pedidoId, metodo = 'SIMULADO', idempotencyKey, sourceId, email, sesionClienteId = null }) {
+  async confirmarPago({ pedidoId, metodo = 'SIMULADO', idempotencyKey, sourceId, email, comprobante = null, sesionClienteId = null }) {
     const key = idempotencyKey && String(idempotencyKey).trim()
       ? String(idempotencyKey).trim()
       : `pay-${pedidoId}-${crypto.randomUUID()}`
@@ -198,6 +198,24 @@ class PedidoService {
       const err = new Error(`El pedido ya se encuentra en estado ${pedido.estadoPedido}`)
       err.status = 409
       throw err
+    }
+
+    const tipoComprobante = comprobante?.tipo === 'FACTURA' ? 'FACTURA' : 'BOLETA'
+    const numDoc = String(comprobante?.numeroDocumento || '').trim()
+    const nombreCliente = String(comprobante?.nombreCliente || '').trim()
+    const direccionFiscal = String(comprobante?.direccionFiscal || '').trim()
+
+    if (tipoComprobante === 'FACTURA') {
+      if (!/^\d{11}$/.test(numDoc)) {
+        const err = new Error('Para emitir Factura Electrónica debes ingresar un RUC válido de 11 dígitos.')
+        err.status = 400
+        throw err
+      }
+      if (!nombreCliente) {
+        const err = new Error('Para emitir Factura Electrónica debes ingresar la Razón Social.')
+        err.status = 400
+        throw err
+      }
     }
 
     const provider = getPaymentProvider()
@@ -271,19 +289,50 @@ class PedidoService {
       }
 
       const ahora = new Date()
+      const correlativo = String((await tx.pago.count()) + 1).padStart(6, '0')
+      const serieNumero = `${tipoComprobante === 'FACTURA' ? 'F001' : 'B001'}-${correlativo}`
+      const totalVenta = round2(Number(pedidoTx.total))
+      const opGravada = round2(totalVenta / 1.18)
+      const igv = round2(totalVenta - opGravada)
+
+      const comprobanteElectronico = {
+        tipo: tipoComprobante,
+        serieNumero,
+        emisor: {
+          razonSocial: 'SABORES MILENARIOS S.A.C.',
+          ruc: '20601234567',
+          direccion: 'Av. Grau 450, Barranco, Lima - Perú'
+        },
+        cliente: {
+          tipoDocumento: tipoComprobante === 'FACTURA' ? 'RUC' : (numDoc ? 'DNI' : 'SIN_DOC'),
+          numeroDocumento: numDoc || '-',
+          nombre: nombreCliente || 'Cliente Varios',
+          direccionFiscal: direccionFiscal || 'Lima, Perú'
+        },
+        opGravada,
+        igv,
+        total: totalVenta,
+        moneda: 'PEN',
+        fechaEmision: ahora.toISOString(),
+        metodoPago: resultadoPago.metodo
+      }
+
       const pago = await tx.pago.create({
         data: {
           pedidoId: pedidoTx.id,
           proveedor: resultadoPago.proveedor,
           metodo: resultadoPago.metodo,
           estado: resultadoPago.estado,
-          monto: round2(Number(pedidoTx.total)),
+          monto: totalVenta,
           moneda: 'PEN',
           referenciaExterna: resultadoPago.referenciaExterna,
-          comprobante: resultadoPago.comprobante,
+          comprobante: serieNumero,
           idempotencyKey: key,
           esSimulado: resultadoPago.esSimulado,
-          metadatosNoSensibles: resultadoPago.metadatosNoSensibles,
+          metadatosNoSensibles: {
+            ...(resultadoPago.metadatosNoSensibles || {}),
+            comprobanteElectronico
+          },
           confirmadoEn: ahora
         }
       })
@@ -321,7 +370,7 @@ class PedidoService {
       })
 
       return { pedido: pedidoConfirmado, pago }
-    })
+    }, { maxWait: 10000, timeout: 20000 })
 
     return {
       pedido: txResult.pedido,

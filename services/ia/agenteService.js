@@ -16,6 +16,7 @@ function buildSystemPrompt(rol, mesaCodigo) {
   if (rol === 'CLIENTE') {
     base.push(`Estás atendiendo a un cliente en la mesa ${mesaCodigo || 'del restaurante'}.`)
     base.push('Puedes recomendar platos de la carta del día, explicar ingredientes/alérgenos, revisar su carrito y agregar/modificar productos en su carrito cuando lo pida.')
+    base.push('Cuando el cliente te pida agregar platos o confirme/acepte una recomendación (ej: "sí", "agrégalo", "ponlo", "quiero eso"), DEBES invocar la herramienta agregarPlatoAlCarrito con el nombre exacto del plato y la cantidad, e informar el nuevo subtotal.')
     base.push('NUNCA confirmes pedidos ni apruebes pagos por tu cuenta; indica al cliente que puede revisar su carrito y proceder al pago.')
   } else if (rol === 'CHEF') {
     base.push('Estás asistiendo al Chef en cocina. Resume pedidos activos, observaciones y tiempos de preparación.')

@@ -55,7 +55,7 @@ exports.crearPedido = async (req, res) => {
 
 exports.confirmarPago = async (req, res) => {
   try {
-    const { pedidoId, metodo, idempotencyKey, sourceId, email } = req.body
+    const { pedidoId, metodo, idempotencyKey, sourceId, email, comprobante } = req.body
     const sesionClienteId = req.sesionCliente ? req.sesionCliente.id : null
 
     const { pedido, pago, idempotente, platosAgotados } = await pedidoService.confirmarPago({
@@ -64,6 +64,7 @@ exports.confirmarPago = async (req, res) => {
       idempotencyKey,
       sourceId,
       email,
+      comprobante,
       sesionClienteId
     })
 

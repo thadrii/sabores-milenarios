@@ -5,12 +5,13 @@ import { Drawer } from 'vaul'
 import {
   ShoppingBag, Sparkles, BellRing, Search, Clock, Star, Plus, Minus, Trash2,
   CheckCircle2, CreditCard, X, Utensils, AlertTriangle, MessageSquareHeart,
-  ChevronLeft, ChevronRight, Flame
+  ChevronLeft, ChevronRight, Flame, FileText
 } from 'lucide-react'
 import { apiFetch, getMesaSesionToken, setMesaSesionToken } from '../../services/api'
 import { formatPEN, formatHoraLima } from '../../utils/formato'
 import { useSocket } from '../../hooks/useSocket'
 import { EstadoPedidoBadge, EstadoPagoBadge } from '../../components/EstadoBadge'
+import ComprobanteModal from '../../components/ComprobanteModal'
 import AsistenteDrawer from '../asistente/AsistenteDrawer'
 
 const PASOS_TIMELINE = [
@@ -47,6 +48,11 @@ export default function MesaClientePage() {
   const [codigoPromo, setCodigoPromo] = useState('')
   const [obsPedido, setObsPedido] = useState('')
   const [metodoPago, setMetodoPago] = useState('YAPE')
+  const [tipoComprobante, setTipoComprobante] = useState('BOLETA')
+  const [docComprobante, setDocComprobante] = useState('')
+  const [nombreComprobante, setNombreComprobante] = useState('')
+  const [dirFiscalComprobante, setDirFiscalComprobante] = useState('')
+  const [comprobanteModal, setComprobanteModal] = useState(null)
   const [procesandoPago, setProcesandoPago] = useState(false)
 
   const [pedidoResena, setPedidoResena] = useState(null)
@@ -236,6 +242,19 @@ export default function MesaClientePage() {
     if (procesandoPago || carrito.items.length === 0) return
     setProcesandoPago(true)
     try {
+      if (tipoComprobante === 'FACTURA') {
+        if (!/^\d{11}$/.test(docComprobante.trim())) {
+          toast.error('Para Factura Electrónica ingresa un RUC válido de 11 dígitos.')
+          setProcesandoPago(false)
+          return
+        }
+        if (!nombreComprobante.trim()) {
+          toast.error('Para Factura Electrónica ingresa la Razón Social.')
+          setProcesandoPago(false)
+          return
+        }
+      }
+
       const creado = await apiFetch('/api/pedidos', {
         method: 'POST',
         headers: { 'x-sesion-token': sesionToken },
@@ -252,7 +271,13 @@ export default function MesaClientePage() {
         body: JSON.stringify({
           pedidoId: creado.pedido.id,
           metodo: metodoPago,
-          idempotencyKey
+          idempotencyKey,
+          comprobante: {
+            tipo: tipoComprobante,
+            numeroDocumento: docComprobante.trim(),
+            nombreCliente: nombreComprobante.trim(),
+            direccionFiscal: dirFiscalComprobante.trim()
+          }
         })
       })
 
@@ -261,7 +286,8 @@ export default function MesaClientePage() {
       setCarritoAbierto(false)
       setTabVista('seguimiento')
       setObsPedido('')
-      toast.success(pagado.message || 'Pedido confirmado y enviado a cocina')
+      setComprobanteModal(pagado.pedido)
+      toast.success(pagado.message || 'Pedido confirmado y comprobante emitido')
       apiFetch('/api/cartas/hoy').then(setCarta).catch(() => {})
     } catch (err) {
       toast.error(err.message)
@@ -668,6 +694,17 @@ export default function MesaClientePage() {
                       </div>
                     </div>
 
+                    {ped.pagos?.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setComprobanteModal(ped)}
+                        className="w-full py-2 rounded-full border border-[#1A1411]/15 bg-[#FAF6F0] text-[#1A1411] text-xs font-semibold hover:bg-[#EFE7DA] transition-colors inline-flex items-center justify-center gap-1.5"
+                      >
+                        <FileText className="w-3.5 h-3.5 text-[#B84A27]" />
+                        Ver {ped.pagos[0]?.comprobante ? `Comprobante (${ped.pagos[0].comprobante})` : 'Boleta / Factura'}
+                      </button>
+                    )}
+
                     {ped.estadoPedido === 'ENTREGADO' && !ped.resena && (
                       <button
                         onClick={() => setPedidoResena(ped)}
@@ -756,6 +793,51 @@ export default function MesaClientePage() {
                       {m}
                     </button>
                   ))}
+                </div>
+
+                {/* Selector Boleta / Factura */}
+                <div className="pt-2 border-t border-[#1A1411]/10 space-y-2">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {['BOLETA', 'FACTURA'].map((tc) => (
+                      <button
+                        key={tc}
+                        type="button"
+                        onClick={() => setTipoComprobante(tc)}
+                        className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold border ${
+                          tipoComprobante === tc
+                            ? 'bg-[#1A1411] text-white border-[#1A1411]'
+                            : 'bg-[#FAF6F0] text-[#1A1411] border-[#1A1411]/12'
+                        }`}
+                      >
+                        {tc === 'BOLETA' ? 'Boleta' : 'Factura'}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <input
+                      type="text"
+                      value={docComprobante}
+                      onChange={(e) => setDocComprobante(e.target.value)}
+                      placeholder={tipoComprobante === 'FACTURA' ? 'RUC (11 dígitos)*' : 'DNI (opcional)'}
+                      className="px-2.5 py-1.5 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15 text-[11px]"
+                    />
+                    <input
+                      type="text"
+                      value={nombreComprobante}
+                      onChange={(e) => setNombreComprobante(e.target.value)}
+                      placeholder={tipoComprobante === 'FACTURA' ? 'Razón Social*' : 'Nombre (opcional)'}
+                      className="px-2.5 py-1.5 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15 text-[11px]"
+                    />
+                  </div>
+                  {tipoComprobante === 'FACTURA' && (
+                    <input
+                      type="text"
+                      value={dirFiscalComprobante}
+                      onChange={(e) => setDirFiscalComprobante(e.target.value)}
+                      placeholder="Dirección fiscal (opcional)"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15 text-[11px]"
+                    />
+                  )}
                 </div>
 
                 {sugerenciasMaridaje.length > 0 && (
@@ -1032,6 +1114,50 @@ export default function MesaClientePage() {
                     ))}
                   </div>
                 </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#1A1411]/70 block mb-1.5">Comprobante de pago</label>
+                  <div className="grid grid-cols-2 gap-2 mb-2">
+                    {['BOLETA', 'FACTURA'].map((tc) => (
+                      <button
+                        key={tc}
+                        type="button"
+                        onClick={() => setTipoComprobante(tc)}
+                        className={`py-1.5 px-3 rounded-xl text-xs font-semibold border ${
+                          tipoComprobante === tc
+                            ? 'bg-[#1A1411] text-white border-[#1A1411]'
+                            : 'bg-[#FAF6F0] text-[#1A1411] border-[#1A1411]/15'
+                        }`}
+                      >
+                        {tc === 'BOLETA' ? 'Boleta' : 'Factura'}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={docComprobante}
+                      onChange={(e) => setDocComprobante(e.target.value)}
+                      placeholder={tipoComprobante === 'FACTURA' ? 'RUC (11 dígitos)*' : 'DNI (opcional)'}
+                      className="px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#1A1411]/15 text-xs"
+                    />
+                    <input
+                      type="text"
+                      value={nombreComprobante}
+                      onChange={(e) => setNombreComprobante(e.target.value)}
+                      placeholder={tipoComprobante === 'FACTURA' ? 'Razón Social*' : 'Nombre (opcional)'}
+                      className="px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#1A1411]/15 text-xs"
+                    />
+                  </div>
+                  {tipoComprobante === 'FACTURA' && (
+                    <input
+                      type="text"
+                      value={dirFiscalComprobante}
+                      onChange={(e) => setDirFiscalComprobante(e.target.value)}
+                      placeholder="Dirección fiscal (opcional)"
+                      className="mt-2 w-full px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#1A1411]/15 text-xs"
+                    />
+                  )}
+                </div>
               </div>
             </div>
 
@@ -1115,6 +1241,11 @@ export default function MesaClientePage() {
           </form>
         </div>
       )}
+
+      <ComprobanteModal
+        pedido={comprobanteModal}
+        onCerrar={() => setComprobanteModal(null)}
+      />
 
       <AsistenteDrawer
         abierto={asistenteAbierto}
