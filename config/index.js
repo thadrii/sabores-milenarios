@@ -58,7 +58,7 @@ module.exports = {
     },
     openrouter: {
       keys: parseKeyList(process.env.OPENROUTER_API_KEY, process.env.OPENROUTER_API_KEYS),
-      model: process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini'
+      model: process.env.OPENROUTER_MODEL || 'openrouter/free'
     }
   }
 }

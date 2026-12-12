@@ -237,21 +237,36 @@ class IAGateway {
             )
           }
           if (provider === 'openrouter') {
-            return await this.callChatCompletions(
-              'openrouter',
-              'https://openrouter.ai/api/v1/chat/completions',
-              this.cfg.openrouter.model,
-              key,
-              {
-                systemPrompt,
-                messages,
-                tools,
-                extraHeaders: {
-                  'HTTP-Referer': config.appUrl || 'http://localhost:3000',
-                  'X-Title': 'Sabores Milenarios'
-                }
+            const modelos = Array.from(new Set([
+              this.cfg.openrouter.model || 'openrouter/free',
+              'openrouter/free',
+              'meta-llama/llama-3.3-70b-instruct:free'
+            ]))
+            let lastErr = null
+            for (const mdl of modelos) {
+              try {
+                return await this.callChatCompletions(
+                  'openrouter',
+                  'https://openrouter.ai/api/v1/chat/completions',
+                  mdl,
+                  key,
+                  {
+                    systemPrompt,
+                    messages,
+                    tools,
+                    extraHeaders: {
+                      'HTTP-Referer': config.appUrl || 'http://localhost:3000',
+                      'X-Title': 'Sabores Milenarios'
+                    }
+                  }
+                )
+              } catch (e) {
+                lastErr = e
+                if (e.status === 402 || e.status === 404 || e.status === 400) continue
+                throw e
               }
-            )
+            }
+            if (lastErr) throw lastErr
           }
         } catch (err) {
           const status = err.status || 500
