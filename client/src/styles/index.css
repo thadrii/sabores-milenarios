@@ -26,3 +26,63 @@
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* BoardUI Dark Mode para Panel Administrativo */
+.admin-boardui-dark {
+  background-color: #0E0C0A;
+  color: #FAF6F0;
+}
+
+.admin-boardui-dark .bg-white {
+  background-color: #1A1613 !important;
+  color: #FAF6F0;
+}
+
+.admin-boardui-dark .bg-\[\#FAF6F0\],
+.admin-boardui-dark .bg-\[\#F7F4EE\],
+.admin-boardui-dark .bg-\[\#FAF6F0\]\/40,
+.admin-boardui-dark .bg-\[\#FAF6F0\]\/70 {
+  background-color: #14110F !important;
+}
+
+.admin-boardui-dark .border-\[\#1A1411\]\/10,
+.admin-boardui-dark .border-\[\#1A1411\]\/12,
+.admin-boardui-dark .border-\[\#1A1411\]\/15,
+.admin-boardui-dark .border-\[\#1A1411\]\/6,
+.admin-boardui-dark .border-\[\#1A1411\]\/8 {
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+.admin-boardui-dark .text-\[\#1A1411\],
+.admin-boardui-dark .text-\[\#1A1411\]\/80,
+.admin-boardui-dark .text-\[\#1A1411\]\/75 {
+  color: #FAF6F0 !important;
+}
+
+.admin-boardui-dark .text-\[\#1A1411\]\/65,
+.admin-boardui-dark .text-\[\#1A1411\]\/60,
+.admin-boardui-dark .text-\[\#1A1411\]\/55,
+.admin-boardui-dark .text-\[\#1A1411\]\/50 {
+  color: #A89F96 !important;
+}
+
+.admin-boardui-dark input,
+.admin-boardui-dark select,
+.admin-boardui-dark textarea {
+  background-color: #120F0D !important;
+  color: #FAF6F0 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+.admin-boardui-dark tr:hover {
+  background-color: rgba(255, 255, 255, 0.04) !important;
+}

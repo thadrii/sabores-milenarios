@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { toast } from 'sonner'
 import { Users, BellRing, Check, Truck, Sparkles, LogOut, Utensils, Home } from 'lucide-react'
 import { apiFetch } from '../../services/api'
 import { useAuth } from '../../context/AuthContext'
@@ -15,7 +16,6 @@ export default function MozoPage() {
   const [pedidos, setPedidos] = useState([])
   const [pisoActivo, setPisoActivo] = useState(1)
   const [tabMovil, setTabMovil] = useState('salon') // salon | entregas
-  const [aviso, setAviso] = useState('')
   const [asistenteAbierto, setAsistenteAbierto] = useState(false)
 
   const cargar = useCallback(async () => {
@@ -33,7 +33,7 @@ export default function MozoPage() {
       logout()
       navigate('/login', { replace: true })
     } else if (pRes.reason) {
-      setAviso(pRes.reason.message)
+      toast.error(pRes.reason.message)
     }
   }, [logout, navigate])
 
@@ -47,7 +47,7 @@ export default function MozoPage() {
     token,
     handlers: {
       pedidoListo: ({ mensaje }) => {
-        setAviso(mensaje || '¡Un pedido está listo en cocina!')
+        toast.success(mensaje || '¡Un pedido está listo en cocina!')
         cargar()
       },
       pedidoNuevo: () => cargar(),
@@ -57,7 +57,7 @@ export default function MozoPage() {
         setMesas((prev) => prev.map((x) => (x.codigo === m.codigo ? { ...x, ...m } : x)))
       },
       llamadoMozo: ({ mensaje }) => {
-        setAviso(mensaje || 'Un cliente solicita atención en su mesa')
+        toast.info(mensaje || 'Un cliente solicita atención en su mesa')
         cargar()
       }
     }
@@ -73,8 +73,9 @@ export default function MozoPage() {
         setPedidos((prev) => prev.map((p) => (p.id === id ? res.pedido : p)))
       }
       await cargar()
+      toast.success(estadoPedido === 'ENTREGADO' ? 'Pedido entregado en mesa' : 'Pedido recogido de cocina')
     } catch (err) {
-      setAviso(err.message)
+      toast.error(err.message)
     }
   }
 
@@ -82,8 +83,9 @@ export default function MozoPage() {
     try {
       await apiFetch(`/api/mesas/${codigo}/atender`, { method: 'PATCH' })
       await cargar()
+      toast.success(`Mesa ${codigo} atendida`)
     } catch (err) {
-      setAviso(err.message)
+      toast.error(err.message)
     }
   }
 
@@ -139,13 +141,6 @@ export default function MozoPage() {
           Entregas ({listos.length + enCamino.length})
         </button>
       </div>
-
-      {aviso && (
-        <div className="bg-[#B84A27] text-white text-xs font-semibold px-4 py-2 flex justify-between items-center">
-          <span>{aviso}</span>
-          <button onClick={() => setAviso('')} className="underline ml-3">Cerrar</button>
-        </div>
-      )}
 
       <main className="max-w-7xl mx-auto p-4 sm:p-6 grid lg:grid-cols-12 gap-6">
         {/* Mapa de Mesas */}

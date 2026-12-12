@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { Sparkles, Send, X, Plus, Bot, Info } from 'lucide-react'
+import ReactMarkdown from 'react-markdown'
 import { apiFetch } from '../../services/api'
 import { formatPEN } from '../../utils/formato'
 
@@ -150,13 +151,19 @@ export default function AsistenteDrawer({
                     : 'bg-white text-[#241B15] border border-[#241B15]/10 rounded-bl-sm'
                 }`}
               >
-                {m.emisor === 'ASISTENTE' && (
-                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#3E5641] mb-1">
-                    <Bot className="w-3.5 h-3.5" />
-                    <span>Asistente</span>
-                  </div>
+                {m.emisor === 'ASISTENTE' ? (
+                  <>
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#3E5641] mb-1.5">
+                      <Bot className="w-3.5 h-3.5" />
+                      <span>Asistente</span>
+                    </div>
+                    <div className="prose prose-sm max-w-none text-[#241B15] space-y-2 [&>p]:my-0 [&>p+p]:mt-2 [&>ul]:my-1.5 [&>ul]:list-disc [&>ul]:pl-4 [&>ol]:my-1.5 [&>ol]:list-decimal [&>ol]:pl-4 [&_li]:my-0.5 [&_strong]:font-bold [&_strong]:text-[#241B15]">
+                      <ReactMarkdown>{m.contenido}</ReactMarkdown>
+                    </div>
+                  </>
+                ) : (
+                  <p className="whitespace-pre-line">{m.contenido}</p>
                 )}
-                <p className="whitespace-pre-line">{m.contenido}</p>
               </div>
 
               {/* Tarjetas de platos recomendados */}
@@ -207,7 +214,7 @@ export default function AsistenteDrawer({
         </div>
 
         {/* Acciones rápidas */}
-        <div className="px-4 py-2 border-t border-[#241B15]/10 bg-[#F3ECE1]/70 flex gap-2 overflow-x-auto">
+        <div className="px-4 py-2.5 border-t border-[#241B15]/10 bg-[#F3ECE1]/70 flex gap-2 overflow-x-auto no-scrollbar">
           {sugerencias.map((sug) => (
             <button
               key={sug}

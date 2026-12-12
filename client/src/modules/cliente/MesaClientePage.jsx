@@ -1,9 +1,11 @@
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import { useParams, Link } from 'react-router-dom'
+import { toast } from 'sonner'
+import { Drawer } from 'vaul'
 import {
   ShoppingBag, Sparkles, BellRing, Search, Clock, Star, Plus, Minus, Trash2,
   CheckCircle2, CreditCard, X, Utensils, AlertTriangle, MessageSquareHeart,
-  ChevronLeft, ChevronRight
+  ChevronLeft, ChevronRight, Flame
 } from 'lucide-react'
 import { apiFetch, getMesaSesionToken, setMesaSesionToken } from '../../services/api'
 import { formatPEN, formatHoraLima } from '../../utils/formato'
@@ -31,7 +33,6 @@ export default function MesaClientePage() {
   const [pagoInfo, setPagoInfo] = useState({ esSimulado: true, proveedorActivo: 'DEMO' })
   const [cargando, setCargando] = useState(true)
   const [errorMesa, setErrorMesa] = useState('')
-  const [toast, setToast] = useState('')
 
   const [categoriaActiva, setCategoriaActiva] = useState('Todas')
   const [busqueda, setBusqueda] = useState('')
@@ -53,11 +54,6 @@ export default function MesaClientePage() {
   const [calPlatos, setCalPlatos] = useState(5)
   const [calServicio, setCalServicio] = useState(5)
   const [comentarioResena, setComentarioResena] = useState('')
-
-  const mostrarToast = useCallback((msg) => {
-    setToast(msg)
-    setTimeout(() => setToast(''), 3500)
-  }, [])
 
   const cargarDatos = useCallback(async (tok) => {
     try {
@@ -123,7 +119,7 @@ export default function MesaClientePage() {
           const existe = prev.some((p) => p.id === ped.id)
           return existe ? prev.map((p) => (p.id === ped.id ? ped : p)) : [ped, ...prev]
         })
-        mostrarToast(`Pedido ${ped.codigo}: ${ped.estadoPedido.replace(/_/g, ' ')}`)
+        toast.info(`Pedido ${ped.codigo}: ${ped.estadoPedido.replace(/_/g, ' ')}`)
       }
     }
   })
@@ -169,6 +165,18 @@ export default function MesaClientePage() {
     return map
   }, [carrito.items])
 
+  const sugerenciasMaridaje = useMemo(() => {
+    if (!carta?.platos || (carrito.items || []).length === 0) return []
+    return carta.platos
+      .filter((cp) => {
+        if (cp.agotado || cp.cantidadDisponible <= 0) return false
+        if (carritoPorPlato.has(cp.platoId)) return false
+        const cat = (cp.plato?.categoria?.nombre || '').toLowerCase()
+        return cat.includes('bebida') || cat.includes('postre')
+      })
+      .slice(0, 2)
+  }, [carta, carrito.items, carritoPorPlato])
+
   const agregarAlCarrito = async (platoId, cantidad = 1, observaciones = '') => {
     try {
       const res = await apiFetch('/api/carrito/items', {
@@ -177,11 +185,11 @@ export default function MesaClientePage() {
         body: JSON.stringify({ platoId, cantidad, observaciones })
       })
       setCarrito(res.carrito)
-      mostrarToast('Agregado a tu carrito')
+      toast.success('Agregado a tu comanda')
       setPlatoModal(null)
       setObsPlato('')
     } catch (err) {
-      mostrarToast(err.message)
+      toast.error(err.message)
     }
   }
 
@@ -194,7 +202,7 @@ export default function MesaClientePage() {
       })
       setCarrito(res.carrito)
     } catch (err) {
-      mostrarToast(err.message)
+      toast.error(err.message)
     }
   }
 
@@ -206,7 +214,7 @@ export default function MesaClientePage() {
       })
       setCarrito(res.carrito)
     } catch (err) {
-      mostrarToast(err.message)
+      toast.error(err.message)
     }
   }
 
@@ -217,10 +225,10 @@ export default function MesaClientePage() {
         { headers: { 'x-sesion-token': sesionToken } }
       )
       setCarrito(data)
-      if (data.errorPromocion) mostrarToast(data.errorPromocion)
-      else if (data.promocionAplicada) mostrarToast(`Promoción ${data.promocionAplicada.codigo} aplicada`)
+      if (data.errorPromocion) toast.error(data.errorPromocion)
+      else if (data.promocionAplicada) toast.success(`Promoción ${data.promocionAplicada.codigo} aplicada`)
     } catch (err) {
-      mostrarToast(err.message)
+      toast.error(err.message)
     }
   }
 
@@ -253,10 +261,10 @@ export default function MesaClientePage() {
       setCarritoAbierto(false)
       setTabVista('seguimiento')
       setObsPedido('')
-      mostrarToast(pagado.message)
+      toast.success(pagado.message || 'Pedido confirmado y enviado a cocina')
       apiFetch('/api/cartas/hoy').then(setCarta).catch(() => {})
     } catch (err) {
-      mostrarToast(err.message)
+      toast.error(err.message)
     } finally {
       setProcesandoPago(false)
     }
@@ -269,9 +277,9 @@ export default function MesaClientePage() {
         body: JSON.stringify({ motivo: 'Cliente solicita atención en mesa' })
       })
       setMesa(res.mesa)
-      mostrarToast('Hemos avisado a tu mozo. Enseguida se acerca.')
+      toast.success('Hemos avisado a tu mozo. Enseguida se acerca.')
     } catch (err) {
-      mostrarToast(err.message)
+      toast.error(err.message)
     }
   }
 
@@ -290,12 +298,12 @@ export default function MesaClientePage() {
           comentario: comentarioResena
         })
       })
-      mostrarToast('¡Gracias por tu calificación!')
+      toast.success('¡Gracias por tu calificación!')
       setPedidoResena(null)
       setComentarioResena('')
       cargarDatos(sesionToken)
     } catch (err) {
-      mostrarToast(err.message)
+      toast.error(err.message)
     }
   }
 
@@ -362,36 +370,45 @@ export default function MesaClientePage() {
         </div>
 
         {/* Tabs */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex gap-6 border-t border-white/10 text-xs uppercase tracking-wider">
-          <button
-            onClick={() => setTabVista('carta')}
-            className={`py-3 font-bold border-b-2 transition-colors ${
-              tabVista === 'carta' ? 'border-[#C89B3C] text-[#C89B3C]' : 'border-transparent text-[#FAF6F0]/60'
-            }`}
-          >
-            Carta del Día
-          </button>
-          <button
-            onClick={() => setTabVista('seguimiento')}
-            className={`py-3 font-bold border-b-2 transition-colors inline-flex items-center gap-1.5 ${
-              tabVista === 'seguimiento' ? 'border-[#C89B3C] text-[#C89B3C]' : 'border-transparent text-[#FAF6F0]/60'
-            }`}
-          >
-            Mis Pedidos
-            {pedidos.length > 0 && (
-              <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-[#B84A27] text-white">
-                {pedidos.length}
-              </span>
-            )}
-          </button>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-4 border-t border-white/10 text-xs uppercase tracking-wider">
+          <div className="flex gap-6">
+            <button
+              onClick={() => setTabVista('carta')}
+              className={`py-3 font-bold border-b-2 transition-colors ${
+                tabVista === 'carta' ? 'border-[#C89B3C] text-[#C89B3C]' : 'border-transparent text-[#FAF6F0]/60'
+              }`}
+            >
+              Carta del Día
+            </button>
+            <button
+              onClick={() => setTabVista('seguimiento')}
+              className={`py-3 font-bold border-b-2 transition-colors inline-flex items-center gap-1.5 ${
+                tabVista === 'seguimiento' ? 'border-[#C89B3C] text-[#C89B3C]' : 'border-transparent text-[#FAF6F0]/60'
+              }`}
+            >
+              Mis Pedidos
+              {pedidos.length > 0 && (
+                <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-[#B84A27] text-white">
+                  {pedidos.length}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {carta?.cargaCocina && (
+            <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] normal-case tracking-normal text-[#FAF6F0]/75">
+              <Flame className={`w-3.5 h-3.5 ${
+                carta.cargaCocina.nivel === 'ALTA' ? 'text-rose-400' : carta.cargaCocina.nivel === 'MODERADA' ? 'text-amber-400' : 'text-emerald-400'
+              }`} />
+              {carta.cargaCocina.nivel === 'ALTA'
+                ? `Alta demanda • ~${15 + carta.cargaCocina.minutosExtra} min`
+                : carta.cargaCocina.nivel === 'MODERADA'
+                  ? `Demanda moderada • ~${12 + carta.cargaCocina.minutosExtra} min`
+                  : 'Cocina fluida • ~12 min'}
+            </span>
+          )}
         </div>
       </header>
-
-      {toast && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-[#1A1411] text-[#C89B3C] border border-[#C89B3C]/40 px-4 py-2.5 rounded-full text-xs font-bold shadow-xl">
-          {toast}
-        </div>
-      )}
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 grid lg:grid-cols-12 gap-7 items-start">
         <div className="lg:col-span-8 space-y-6">
@@ -504,7 +521,7 @@ export default function MesaClientePage() {
                 />
               </div>
 
-              <div className="flex gap-5 overflow-x-auto border-b border-[#1A1411]/10">
+              <div className="flex gap-5 overflow-x-auto no-scrollbar border-b border-[#1A1411]/10">
                 {categorias.map((cat) => (
                   <button
                     key={cat}
@@ -740,6 +757,32 @@ export default function MesaClientePage() {
                     </button>
                   ))}
                 </div>
+
+                {sugerenciasMaridaje.length > 0 && (
+                  <div className="pt-2 border-t border-[#1A1411]/10 space-y-2">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#1A1411]/60">
+                      ¿Con qué lo acompañas?
+                    </p>
+                    <div className="space-y-1.5">
+                      {sugerenciasMaridaje.map((sug) => (
+                        <div key={sug.id} className="flex items-center gap-2.5 p-2 rounded-xl bg-[#FAF6F0] border border-[#1A1411]/8">
+                          <img src={sug.plato.imagenUrl} alt={sug.plato.nombre} className="w-9 h-9 rounded-lg object-cover shrink-0" />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-xs font-semibold truncate">{sug.plato.nombre}</p>
+                            <p className="text-[11px] text-[#B84A27] font-bold tabular-nums">{formatPEN(sug.precioDia)}</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => agregarAlCarrito(sug.platoId, 1)}
+                            className="px-2.5 py-1 rounded-full bg-[#3E5641] text-white text-[11px] font-bold hover:bg-[#2F4232] shrink-0"
+                          >
+                            +
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </>
             )}
           </div>
@@ -816,66 +859,78 @@ export default function MesaClientePage() {
         </button>
       </nav>
 
-      {/* Modal detalle plato */}
-      {platoModal && (
-        <div className="fixed inset-0 z-50 bg-[#1A1411]/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="bg-[#FAF6F0] w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl max-h-[90vh] flex flex-col">
-            <div className="relative aspect-[16/9]">
-              <img src={platoModal.plato.imagenUrl} alt={platoModal.plato.nombre} className="w-full h-full object-cover" />
-              <button
-                onClick={() => setPlatoModal(null)}
-                className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/90 text-[#1A1411] flex items-center justify-center"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-5 space-y-4 overflow-y-auto">
-              <div className="flex justify-between items-start gap-2">
-                <h3 className="font-display text-2xl font-bold">{platoModal.plato.nombre}</h3>
-                <span className="font-bold text-xl text-[#B84A27] tabular-nums">{formatPEN(platoModal.precioDia)}</span>
-              </div>
-              <p className="text-sm text-[#1A1411]/75">{platoModal.plato.descripcion}</p>
-              {platoModal.plato.ingredientes?.length > 0 && (
-                <div>
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#1A1411]/55 mb-1">Ingredientes</h4>
-                  <p className="text-xs text-[#1A1411]/80">{platoModal.plato.ingredientes.join(', ')}</p>
+      {/* Drawer detalle plato con Vaul */}
+      <Drawer.Root open={Boolean(platoModal)} onOpenChange={(o) => { if (!o) setPlatoModal(null) }}>
+        <Drawer.Portal>
+          <Drawer.Overlay className="fixed inset-0 z-50 bg-[#1A1411]/60 backdrop-blur-xs" />
+          <Drawer.Content className="fixed bottom-0 inset-x-0 z-50 sm:inset-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 bg-[#FAF6F0] w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl max-h-[90vh] flex flex-col outline-none">
+            {platoModal && (
+              <>
+                <div className="sm:hidden flex justify-center pt-2.5 pb-1 bg-[#1A1411]/5 absolute top-0 inset-x-0 z-10 pointer-events-none">
+                  <div className="w-10 h-1.5 rounded-full bg-white/80 shadow" />
                 </div>
-              )}
-              {platoModal.plato.alergenos?.length > 0 && (
-                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-                  <strong>Alérgenos:</strong> {platoModal.plato.alergenos.join(', ')}
+                <div className="relative aspect-[16/9] shrink-0">
+                  <img src={platoModal.plato.imagenUrl} alt={platoModal.plato.nombre} className="w-full h-full object-cover" />
+                  <button
+                    onClick={() => setPlatoModal(null)}
+                    className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/90 text-[#1A1411] flex items-center justify-center shadow"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
-              )}
-              <div>
-                <label className="block text-xs font-semibold text-[#1A1411]/70 mb-1">
-                  Observaciones para cocina (opcional)
-                </label>
-                <input
-                  type="text"
-                  value={obsPlato}
-                  onChange={(e) => setObsPlato(e.target.value)}
-                  placeholder="Ej: Sin cebolla, poco ají..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#1A1411]/15 text-sm"
-                />
-              </div>
-              <button
-                disabled={platoModal.agotado || platoModal.cantidadDisponible <= 0}
-                onClick={() => agregarAlCarrito(platoModal.platoId, 1, obsPlato)}
-                className="w-full py-3 rounded-full bg-[#B84A27] text-white font-semibold text-sm hover:bg-[#96381A] disabled:bg-stone-300"
-              >
-                Agregar a mi comanda • {formatPEN(platoModal.precioDia)}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+                <div className="p-5 space-y-4 overflow-y-auto">
+                  <div className="flex justify-between items-start gap-2">
+                    <Drawer.Title className="font-display text-2xl font-bold">{platoModal.plato.nombre}</Drawer.Title>
+                    <span className="font-bold text-xl text-[#B84A27] tabular-nums">{formatPEN(platoModal.precioDia)}</span>
+                  </div>
+                  <p className="text-sm text-[#1A1411]/75">{platoModal.plato.descripcion}</p>
+                  {platoModal.plato.ingredientes?.length > 0 && (
+                    <div>
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-[#1A1411]/55 mb-1">Ingredientes</h4>
+                      <p className="text-xs text-[#1A1411]/80">{platoModal.plato.ingredientes.join(', ')}</p>
+                    </div>
+                  )}
+                  {platoModal.plato.alergenos?.length > 0 && (
+                    <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                      <strong>Alérgenos:</strong> {platoModal.plato.alergenos.join(', ')}
+                    </div>
+                  )}
+                  <div>
+                    <label className="block text-xs font-semibold text-[#1A1411]/70 mb-1">
+                      Observaciones para cocina (opcional)
+                    </label>
+                    <input
+                      type="text"
+                      value={obsPlato}
+                      onChange={(e) => setObsPlato(e.target.value)}
+                      placeholder="Ej: Sin cebolla, poco ají..."
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#1A1411]/15 text-sm"
+                    />
+                  </div>
+                  <button
+                    disabled={platoModal.agotado || platoModal.cantidadDisponible <= 0}
+                    onClick={() => agregarAlCarrito(platoModal.platoId, 1, obsPlato)}
+                    className="w-full py-3 rounded-full bg-[#B84A27] text-white font-semibold text-sm hover:bg-[#96381A] disabled:bg-stone-300"
+                  >
+                    Agregar a mi comanda • {formatPEN(platoModal.precioDia)}
+                  </button>
+                </div>
+              </>
+            )}
+          </Drawer.Content>
+        </Drawer.Portal>
+      </Drawer.Root>
 
-      {/* Drawer Carrito y Pago */}
-      {carritoAbierto && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-[#1A1411]/60 backdrop-blur-xs">
-          <div className="w-full max-w-md bg-[#FAF6F0] h-full flex flex-col shadow-2xl">
-            <div className="px-5 py-4 border-b border-[#1A1411]/10 flex items-center justify-between bg-[#1A1411] text-[#FAF6F0]">
-              <h3 className="font-display font-bold text-lg">Tu Comanda — {mesaCodigo}</h3>
+      {/* Drawer Carrito y Pago con Vaul (Bottom Sheet en móvil) */}
+      <Drawer.Root open={carritoAbierto} onOpenChange={setCarritoAbierto}>
+        <Drawer.Portal>
+          <Drawer.Overlay className="fixed inset-0 z-50 bg-[#1A1411]/60 backdrop-blur-xs" />
+          <Drawer.Content className="fixed bottom-0 inset-x-0 z-50 bg-[#FAF6F0] rounded-t-3xl max-h-[90vh] flex flex-col shadow-2xl outline-none">
+            <div className="flex justify-center pt-2.5 pb-1.5 bg-[#1A1411] rounded-t-3xl">
+              <div className="w-10 h-1.5 rounded-full bg-white/30" />
+            </div>
+            <div className="px-5 pb-3.5 pt-1 border-b border-[#1A1411]/10 flex items-center justify-between bg-[#1A1411] text-[#FAF6F0]">
+              <Drawer.Title className="font-display font-bold text-lg">Tu Comanda — {mesaCodigo}</Drawer.Title>
               <button onClick={() => setCarritoAbierto(false)} className="p-1.5 rounded-lg hover:bg-white/10">
                 <X className="w-5 h-5" />
               </button>
@@ -904,6 +959,32 @@ export default function MesaClientePage() {
                   </div>
                 </div>
               ))}
+
+              {sugerenciasMaridaje.length > 0 && (
+                <div className="bg-white p-3.5 rounded-2xl border border-[#1A1411]/10 space-y-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#1A1411]/60">
+                    ¿Con qué lo acompañas?
+                  </p>
+                  <div className="grid grid-cols-1 gap-2">
+                    {sugerenciasMaridaje.map((sug) => (
+                      <div key={sug.id} className="flex items-center gap-2.5 p-2 rounded-xl bg-[#FAF6F0] border border-[#1A1411]/8">
+                        <img src={sug.plato.imagenUrl} alt={sug.plato.nombre} className="w-10 h-10 rounded-lg object-cover shrink-0" />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-semibold truncate">{sug.plato.nombre}</p>
+                          <p className="text-[11px] text-[#B84A27] font-bold tabular-nums">{formatPEN(sug.precioDia)}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => agregarAlCarrito(sug.platoId, 1)}
+                          className="px-3 py-1.5 rounded-full bg-[#3E5641] text-white text-xs font-bold"
+                        >
+                          + Agregar
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="bg-white p-3.5 rounded-2xl border border-[#1A1411]/10 space-y-2">
                 <label className="text-xs font-semibold text-[#1A1411]/70 block">Código promocional</label>
@@ -986,9 +1067,9 @@ export default function MesaClientePage() {
                 </p>
               )}
             </div>
-          </div>
-        </div>
-      )}
+          </Drawer.Content>
+        </Drawer.Portal>
+      </Drawer.Root>
 
       {/* Modal Reseña */}
       {pedidoResena && (

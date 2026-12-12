@@ -31,6 +31,19 @@ class CartaService {
 
     // Filtrar platos activos del catálogo
     carta.platos = carta.platos.filter((cp) => cp.plato.activo)
+
+    // Carga de cocina en tiempo real para estimar espera dinámica en el cliente
+    const pedidosActivos = await prisma.pedido.count({
+      where: {
+        estadoPedido: { in: ['CONFIRMADO', 'EN_PREPARACION'] }
+      }
+    })
+    carta.cargaCocina = {
+      pedidosActivos,
+      nivel: pedidosActivos >= 6 ? 'ALTA' : pedidosActivos >= 3 ? 'MODERADA' : 'FLUIDA',
+      minutosExtra: Math.min(20, Math.floor(pedidosActivos * 2.5))
+    }
+
     return carta
   }
 

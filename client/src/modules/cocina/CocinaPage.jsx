@@ -1,25 +1,50 @@
 import { useEffect, useState, useCallback } from 'react'
 import { Link } from 'react-router-dom'
-import { ChefHat, Clock, Flame, CheckCircle2, Sparkles, LogOut, AlertCircle } from 'lucide-react'
+import { toast } from 'sonner'
+import { ChefHat, Clock, Flame, CheckCircle2, Sparkles, LogOut, AlertCircle, Volume2, VolumeX } from 'lucide-react'
 import { apiFetch } from '../../services/api'
 import { useAuth } from '../../context/AuthContext'
 import { useSocket } from '../../hooks/useSocket'
 import { formatHoraLima, minutosTranscurridos } from '../../utils/formato'
 import AsistenteDrawer from '../asistente/AsistenteDrawer'
 
+function reproducirCampanaCocina() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext
+    if (!Ctx) return
+    const ctx = new Ctx()
+    const ahora = ctx.currentTime
+    ;[880, 1174.66].forEach((freq, idx) => {
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(freq, ahora + idx * 0.14)
+      gain.gain.setValueAtTime(0.001, ahora + idx * 0.14)
+      gain.gain.exponentialRampToValueAtTime(0.12, ahora + idx * 0.14 + 0.02)
+      gain.gain.exponentialRampToValueAtTime(0.001, ahora + idx * 0.14 + 0.28)
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+      osc.start(ahora + idx * 0.14)
+      osc.stop(ahora + idx * 0.14 + 0.3)
+    })
+  } catch {
+    // Ignorar si el navegador bloquea AudioContext sin interacción previa
+  }
+}
+
 export default function CocinaPage() {
   const { token, usuario, logout } = useAuth()
   const [pedidos, setPedidos] = useState([])
   const [tick, setTick] = useState(0)
   const [asistenteAbierto, setAsistenteAbierto] = useState(false)
-  const [aviso, setAviso] = useState('')
+  const [sonidoActivo, setSonidoActivo] = useState(true)
 
   const cargar = useCallback(async () => {
     try {
       const data = await apiFetch('/api/pedidos/cocina')
       setPedidos(data)
     } catch (err) {
-      setAviso(err.message)
+      toast.error(err.message)
     }
   }, [])
 
@@ -38,8 +63,8 @@ export default function CocinaPage() {
       pedidoNuevo: ({ pedido }) => {
         if (!pedido) return
         setPedidos((prev) => (prev.some((p) => p.id === pedido.id) ? prev : [...prev, pedido]))
-        setAviso(`Nuevo pedido en cocina: ${pedido.codigo} (${pedido.mesa?.codigo})`)
-        setTimeout(() => setAviso(''), 4000)
+        toast.info(`Nuevo pedido en cocina: ${pedido.codigo} (${pedido.mesa?.codigo})`)
+        if (sonidoActivo) reproducirCampanaCocina()
       },
       pedidoActualizado: (pedido) => {
         setPedidos((prev) => {
@@ -63,8 +88,9 @@ export default function CocinaPage() {
         setPedidos((prev) => prev.map((p) => (p.id === id ? res.pedido : p)))
       }
       await cargar()
+      toast.success(estadoPedido === 'EN_PREPARACION' ? 'Comanda en preparación' : 'Pedido marcado como listo')
     } catch (err) {
-      setAviso(err.message)
+      toast.error(err.message)
     }
   }
 
@@ -94,6 +120,16 @@ export default function CocinaPage() {
 
         <div className="flex items-center gap-2">
           <button
+            onClick={() => setSonidoActivo((s) => !s)}
+            className={`px-3 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+              sonidoActivo ? 'bg-white/10 text-[#C89B3C] hover:bg-white/15' : 'bg-white/5 text-[#FAF6F0]/45 hover:bg-white/10'
+            }`}
+            title={sonidoActivo ? 'Silenciar alertas' : 'Activar alertas sonoras'}
+          >
+            {sonidoActivo ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            <span className="hidden sm:inline">{sonidoActivo ? 'Sonido On' : 'Silenciado'}</span>
+          </button>
+          <button
             onClick={() => setAsistenteAbierto(true)}
             className="px-3 py-2 rounded-xl bg-[#3E5641] text-white text-xs font-semibold inline-flex items-center gap-1.5"
           >
@@ -107,12 +143,6 @@ export default function CocinaPage() {
           </button>
         </div>
       </header>
-
-      {aviso && (
-        <div className="bg-[#B84A27] text-white text-xs font-semibold px-6 py-2 text-center">
-          {aviso}
-        </div>
-      )}
 
       {/* Barra operativa KDS */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-4 flex flex-wrap items-center justify-between gap-3 text-xs">
@@ -144,20 +174,29 @@ export default function CocinaPage() {
               col.lista.map((ped) => {
                 const mins = minutosTranscurridos(ped.confirmadoEn || ped.fechaCreacion)
                 const retraso = mins > ped.tiempoEstimado && ped.estadoPedido !== 'LISTO'
+                const semaforo =
+                  ped.estadoPedido === 'LISTO'
+                    ? { barra: 'bg-emerald-500', pill: 'bg-emerald-100 text-emerald-800', label: 'Listo' }
+                    : mins > 15
+                      ? { barra: 'bg-rose-500 animate-pulse', pill: 'bg-rose-100 text-rose-800 font-extrabold', label: 'Prioridad' }
+                      : mins >= 10
+                        ? { barra: 'bg-amber-500', pill: 'bg-amber-100 text-amber-800', label: 'Atención' }
+                        : { barra: 'bg-emerald-500', pill: 'bg-emerald-100 text-emerald-800', label: 'En tiempo' }
+
                 return (
                   <article
                     key={ped.id}
-                    className={`bg-[#FAF6F0] text-[#241B15] rounded-2xl p-4 border-l-4 ${col.accent} shadow-md space-y-3`}
+                    className={`bg-[#FAF6F0] text-[#241B15] rounded-2xl overflow-hidden border-l-4 ${col.accent} shadow-md`}
                   >
+                    <div className={`h-1.5 w-full ${semaforo.barra}`} />
+                    <div className="p-4 space-y-3">
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <span className="font-display font-bold text-lg block leading-none">{ped.mesa?.codigo}</span>
                         <span className="text-xs text-[#241B15]/60">{ped.codigo} • {formatHoraLima(ped.fechaCreacion)}</span>
                       </div>
                       <span
-                        className={`px-2 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1 ${
-                          retraso ? 'bg-rose-100 text-rose-800' : 'bg-[#F3ECE1] text-[#241B15]'
-                        }`}
+                        className={`px-2 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1 ${semaforo.pill}`}
                       >
                         <Clock className="w-3.5 h-3.5" /> {mins}m / {ped.tiempoEstimado}m
                       </span>
@@ -212,6 +251,7 @@ export default function CocinaPage() {
                         ✓ Esperando al mozo para entrega
                       </p>
                     )}
+                    </div>
                   </article>
                 )
               })

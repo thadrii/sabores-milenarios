@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { LazyMotion, domAnimation } from 'motion/react'
+import { Toaster } from 'sonner'
 import { AuthProvider } from './context/AuthContext'
 import ProtectedRoute from './components/ProtectedRoute'
 import HomePage from './pages/HomePage'
@@ -13,6 +14,14 @@ export default function App() {
   return (
     <LazyMotion features={domAnimation}>
       <AuthProvider>
+        <Toaster
+          position="top-center"
+          richColors
+          closeButton
+          toastOptions={{
+            style: { fontFamily: 'var(--font-sans)' }
+          }}
+        />
         <BrowserRouter>
           <Routes>
             <Route path="/" element={<HomePage />} />

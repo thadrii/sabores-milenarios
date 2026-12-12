@@ -1,9 +1,10 @@
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import { Link } from 'react-router-dom'
+import { toast } from 'sonner'
 import {
   LayoutDashboard, BookOpen, UtensilsCrossed, ClipboardList, Tag, Users, Star,
   BarChart3, Download, Sparkles, LogOut, Plus, Menu, X, QrCode, Pencil, Trash2,
-  Search, Eye, Minus, Printer, ChevronRight
+  Search, Eye, Minus, Printer, ChevronRight, Sun, Moon
 } from 'lucide-react'
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, AreaChart, Area
@@ -77,7 +78,10 @@ export default function AdminPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [asistenteAbierto, setAsistenteAbierto] = useState(false)
   const [periodo, setPeriodo] = useState('30d')
-  const [aviso, setAviso] = useState('')
+  const [temaOscuro, setTemaOscuro] = useState(() => {
+    const saved = localStorage.getItem('sabores_admin_theme')
+    return saved ? saved === 'dark' : true
+  })
 
   // Datos
   const [resumen, setResumen] = useState(null)
@@ -112,9 +116,17 @@ export default function AdminPage() {
   })
   const [nuevoUsuario, setNuevoUsuario] = useState({ nombre: '', email: '', password: '', rol: 'MOZO' })
 
-  const notificar = (msg) => {
-    setAviso(msg)
-    setTimeout(() => setAviso(''), 3500)
+  const notificar = (msg, tipo = 'success') => {
+    if (tipo === 'error') toast.error(msg)
+    else toast.success(msg)
+  }
+
+  const toggleTema = () => {
+    setTemaOscuro((prev) => {
+      const next = !prev
+      localStorage.setItem('sabores_admin_theme', next ? 'dark' : 'light')
+      return next
+    })
   }
 
   const cargarTodo = useCallback(async () => {
@@ -405,7 +417,7 @@ export default function AdminPage() {
   }, [pedidos, filtroEstadoPedido, filtroEstadoPago, busquedaPedidos])
 
   return (
-    <div className="min-h-screen bg-[#F7F4EE] text-[#1A1411] flex">
+    <div className={`min-h-screen flex transition-colors ${temaOscuro ? 'admin-boardui-dark bg-[#0E0C0A] text-[#FAF6F0]' : 'bg-[#F7F4EE] text-[#1A1411]'}`}>
       {/* Sidebar estilo BoardUI */}
       <aside
         className={`fixed lg:static inset-y-0 left-0 z-40 w-64 bg-[#17120F] text-[#FAF6F0] flex flex-col border-r border-white/10 transition-transform lg:translate-x-0 ${
@@ -460,6 +472,13 @@ export default function AdminPage() {
             <p className="font-semibold text-white truncate">{usuario?.nombre}</p>
             <p className="text-[11px] text-white/50 truncate">{usuario?.email}</p>
           </div>
+          <button
+            onClick={toggleTema}
+            className="w-full py-1.5 px-3 rounded-lg bg-white/8 hover:bg-white/15 text-[#FAF6F0]/85 font-medium inline-flex items-center justify-between transition-colors"
+          >
+            <span>{temaOscuro ? 'Modo Oscuro' : 'Modo Claro'}</span>
+            {temaOscuro ? <Moon className="w-3.5 h-3.5 text-[#C89B3C]" /> : <Sun className="w-3.5 h-3.5 text-amber-400" />}
+          </button>
           <div className="flex gap-2">
             <Link to="/" className="flex-1 py-1.5 text-center rounded-lg bg-white/10 hover:bg-white/15 font-medium">
               Ver sitio
@@ -508,12 +527,6 @@ export default function AdminPage() {
           </div>
         </header>
 
-        {aviso && (
-          <div className="bg-[#3E5641] text-white text-xs font-semibold px-6 py-2">
-            {aviso}
-          </div>
-        )}
-
         <main className="p-4 sm:p-6 space-y-6 max-w-7xl w-full mx-auto">
           {/* ================= DASHBOARD ================= */}
           {tab === 'dashboard' && resumen && (
@@ -560,11 +573,20 @@ export default function AdminPage() {
                   <div className="flex-1 min-h-0">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={resumen.topPlatos} layout="vertical" margin={{ left: 10, right: 20 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#eee" horizontal={false} />
-                        <XAxis type="number" tick={{ fontSize: 11 }} allowDecimals={false} />
-                        <YAxis type="category" dataKey="nombre" width={135} tick={{ fontSize: 11 }} />
-                        <Tooltip formatter={(v) => [`${v} uds.`, 'Vendidos']} />
-                        <Bar dataKey="cantidad" fill="#B84A27" radius={[0, 6, 6, 0]} barSize={20} />
+                        <CartesianGrid strokeDasharray="3 3" stroke={temaOscuro ? 'rgba(255,255,255,0.08)' : '#eee'} horizontal={false} />
+                        <XAxis type="number" tick={{ fontSize: 11, fill: temaOscuro ? '#A89F96' : '#555' }} allowDecimals={false} />
+                        <YAxis type="category" dataKey="nombre" width={135} tick={{ fontSize: 11, fill: temaOscuro ? '#FAF6F0' : '#333' }} />
+                        <Tooltip
+                          contentStyle={{
+                            backgroundColor: temaOscuro ? '#1A1613' : '#fff',
+                            borderColor: temaOscuro ? 'rgba(255,255,255,0.12)' : '#e5e7eb',
+                            color: temaOscuro ? '#FAF6F0' : '#1A1411',
+                            borderRadius: '10px',
+                            fontSize: '12px'
+                          }}
+                          formatter={(v) => [`${v} uds.`, 'Vendidos']}
+                        />
+                        <Bar dataKey="cantidad" fill="#D4603A" radius={[0, 6, 6, 0]} barSize={20} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -578,11 +600,20 @@ export default function AdminPage() {
                   <div className="flex-1 min-h-0">
                     <ResponsiveContainer width="100%" height="100%">
                       <AreaChart data={resumen.ventasPorFecha}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#eee" />
-                        <XAxis dataKey="fecha" tick={{ fontSize: 11 }} />
-                        <YAxis tick={{ fontSize: 11 }} />
-                        <Tooltip formatter={(v) => [formatPEN(v), 'Ingresos']} />
-                        <Area type="monotone" dataKey="ingresos" stroke="#3E5641" fill="#3E5641" fillOpacity={0.14} strokeWidth={2} />
+                        <CartesianGrid strokeDasharray="3 3" stroke={temaOscuro ? 'rgba(255,255,255,0.08)' : '#eee'} />
+                        <XAxis dataKey="fecha" tick={{ fontSize: 11, fill: temaOscuro ? '#A89F96' : '#555' }} />
+                        <YAxis tick={{ fontSize: 11, fill: temaOscuro ? '#A89F96' : '#555' }} />
+                        <Tooltip
+                          contentStyle={{
+                            backgroundColor: temaOscuro ? '#1A1613' : '#fff',
+                            borderColor: temaOscuro ? 'rgba(255,255,255,0.12)' : '#e5e7eb',
+                            color: temaOscuro ? '#FAF6F0' : '#1A1411',
+                            borderRadius: '10px',
+                            fontSize: '12px'
+                          }}
+                          formatter={(v) => [formatPEN(v), 'Ingresos']}
+                        />
+                        <Area type="monotone" dataKey="ingresos" stroke="#34D399" fill="#34D399" fillOpacity={0.16} strokeWidth={2} />
                       </AreaChart>
                     </ResponsiveContainer>
                   </div>
@@ -661,7 +692,7 @@ export default function AdminPage() {
                 </button>
               </form>
 
-              <div className="flex gap-2 overflow-x-auto pb-1">
+              <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
                 {cartas.map((c) => (
                   <button
                     key={c.id}
