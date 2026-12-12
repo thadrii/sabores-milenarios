@@ -103,7 +103,7 @@ export default function HomePage() {
             </h1>
 
             <p className="text-sm sm:text-base text-[#FAF6F0]/75 max-w-lg leading-relaxed">
-              Explora nuestra carta fresca del día preparada al momento. Escanea el QR de tu mesa para ordenar sin esperas, consultar al sommelier con IA y seguir tu comanda en cocina.
+              Explora nuestra carta fresca del día preparada al momento. Escanea el QR de tu mesa para ordenar sin esperas, consultar al sommelier con IA y seguir tu pedido en cocina.
             </p>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">

@@ -88,7 +88,7 @@ export default function CocinaPage() {
         setPedidos((prev) => prev.map((p) => (p.id === id ? res.pedido : p)))
       }
       await cargar()
-      toast.success(estadoPedido === 'EN_PREPARACION' ? 'Comanda en preparación' : 'Pedido marcado como listo')
+      toast.success(estadoPedido === 'EN_PREPARACION' ? 'Pedido en preparación' : 'Pedido marcado como listo')
     } catch (err) {
       toast.error(err.message)
     }
@@ -113,7 +113,7 @@ export default function CocinaPage() {
             <ChefHat className="w-5 h-5 text-white" />
           </div>
           <div>
-            <h1 className="font-display font-bold text-lg leading-none">Cocina KDS — Sabores Milenarios</h1>
+            <h1 className="font-display font-bold text-lg leading-none">Cocina — Sabores Milenarios</h1>
             <p className="text-xs text-[#FAF6F0]/60">{usuario?.nombre} ({usuario?.rol})</p>
           </div>
         </div>
@@ -168,7 +168,7 @@ export default function CocinaPage() {
 
             {col.lista.length === 0 ? (
               <div className="flex-1 flex items-center justify-center text-xs text-[#FAF6F0]/40">
-                Sin comandas en esta columna
+                Sin pedidos en esta columna
               </div>
             ) : (
               col.lista.map((ped) => {

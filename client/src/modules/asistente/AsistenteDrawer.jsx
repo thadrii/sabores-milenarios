@@ -82,7 +82,7 @@ export default function AsistenteDrawer({
       setModoDemo(Boolean(data.modoDemo))
       if (data.carritoActualizado && onCarritoActualizado) {
         onCarritoActualizado(data.carritoActualizado)
-        toast.success('El asistente actualizó tu comanda')
+        toast.success('El asistente actualizó tu pedido')
       }
 
       setMensajes((prev) => [
@@ -123,7 +123,7 @@ export default function AsistenteDrawer({
             <div>
               <h3 className="font-display font-semibold text-base leading-tight">Asistente Sabores Milenarios</h3>
               <p className="text-xs text-[#FAF6F0]/70">
-                {modoDemo ? 'Modo Demostración (sin API key externa)' : 'Conectado al menú y sistema en tiempo real'}
+                {modoDemo ? 'Modo Demostración (sin API key externa)' : 'Conectado a la carta del restaurante'}
               </p>
             </div>
           </div>
@@ -166,7 +166,7 @@ export default function AsistenteDrawer({
                     {m.actualizoCarrito && (
                       <div className="mt-2 pt-1.5 border-t border-[#3E5641]/15 flex items-center gap-1 text-[11px] font-semibold text-[#3E5641]">
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Comanda actualizada</span>
+                        <span>Pedido actualizado</span>
                       </div>
                     )}
                   </>

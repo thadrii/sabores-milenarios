@@ -146,7 +146,7 @@ export default function MozoPage() {
         {/* Mapa de Mesas */}
         <section className={`lg:col-span-7 space-y-4 ${tabMovil !== 'salon' ? 'hidden lg:block' : ''}`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-display font-bold text-xl">Salón en Tiempo Real</h2>
+            <h2 className="font-display font-bold text-xl">Mapa del Salón</h2>
             <div className="inline-flex p-1 rounded-lg bg-[#EFE7DA] border border-[#1A1411]/10 text-xs font-semibold">
               <button
                 onClick={() => setPisoActivo(1)}

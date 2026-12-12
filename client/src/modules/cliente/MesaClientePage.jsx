@@ -3,7 +3,7 @@ import { useParams, Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Drawer } from 'vaul'
 import {
-  ShoppingBag, Sparkles, BellRing, Search, Clock, Star, Plus, Minus, Trash2,
+  ShoppingBag, Sparkles, Search, Clock, Star, Plus, Minus, Trash2,
   CheckCircle2, CreditCard, X, Utensils, AlertTriangle, MessageSquareHeart,
   ChevronLeft, ChevronRight, Flame, FileText
 } from 'lucide-react'
@@ -191,7 +191,7 @@ export default function MesaClientePage() {
         body: JSON.stringify({ platoId, cantidad, observaciones })
       })
       setCarrito(res.carrito)
-      toast.success('Agregado a tu comanda')
+      toast.success('Agregado a tu pedido')
       setPlatoModal(null)
       setObsPlato('')
     } catch (err) {
@@ -373,18 +373,6 @@ export default function MesaClientePage() {
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              onClick={llamarMozo}
-              className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors inline-flex items-center gap-1.5 ${
-                mesa?.llamandoMozo
-                  ? 'bg-[#C89B3C] border-[#C89B3C] text-[#1A1411]'
-                  : 'bg-white/10 border-white/15 text-[#FAF6F0] hover:bg-white/20'
-              }`}
-            >
-              <BellRing className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{mesa?.llamandoMozo ? 'Mozo en camino' : 'Llamar mozo'}</span>
-            </button>
-
             <button
               onClick={() => setAsistenteAbierto(true)}
               className="px-3.5 py-1.5 rounded-full bg-[#B84A27] text-white text-xs font-semibold hover:bg-[#96381A] transition-colors inline-flex items-center gap-1.5"
@@ -727,10 +715,10 @@ export default function MesaClientePage() {
         )}
         </div>
 
-        {/* Columna derecha persistente en Desktop: Tu Comanda (Artboard 2 de Paper) */}
+        {/* Columna derecha persistente en Desktop: Tu Pedido */}
         <aside className="hidden lg:flex lg:col-span-4 flex-col bg-white rounded-3xl border border-[#1A1411]/10 shadow-xs sticky top-28 overflow-hidden">
           <div className="px-5 py-4 border-b border-[#1A1411]/10 flex items-center justify-between">
-            <h2 className="font-display font-bold text-xl">Tu Comanda</h2>
+            <h2 className="font-display font-bold text-xl">Tu Pedido</h2>
             <span className="text-xs font-bold text-[#B84A27]">{mesaCodigo}</span>
           </div>
 
@@ -909,7 +897,7 @@ export default function MesaClientePage() {
               <span className="w-7 h-7 rounded-full bg-[#B84A27] text-white text-xs font-bold flex items-center justify-center">
                 {carrito.cantidadTotal}
               </span>
-              <span className="font-semibold text-sm">Ver comanda y pagar</span>
+              <span className="font-semibold text-sm">Ver pedido y pagar</span>
             </div>
             <span className="font-bold text-base text-[#C89B3C] tabular-nums">{formatPEN(carrito.total)}</span>
           </button>
@@ -994,7 +982,7 @@ export default function MesaClientePage() {
                     onClick={() => agregarAlCarrito(platoModal.platoId, 1, obsPlato)}
                     className="w-full py-3 rounded-full bg-[#B84A27] text-white font-semibold text-sm hover:bg-[#96381A] disabled:bg-stone-300"
                   >
-                    Agregar a mi comanda • {formatPEN(platoModal.precioDia)}
+                    Agregar a mi pedido • {formatPEN(platoModal.precioDia)}
                   </button>
                 </div>
               </>
@@ -1012,7 +1000,7 @@ export default function MesaClientePage() {
               <div className="w-10 h-1.5 rounded-full bg-white/30" />
             </div>
             <div className="px-5 pb-3.5 pt-1 border-b border-[#1A1411]/10 flex items-center justify-between bg-[#1A1411] text-[#FAF6F0]">
-              <Drawer.Title className="font-display font-bold text-lg">Tu Comanda — {mesaCodigo}</Drawer.Title>
+              <Drawer.Title className="font-display font-bold text-lg">Tu Pedido — {mesaCodigo}</Drawer.Title>
               <button onClick={() => setCarritoAbierto(false)} className="p-1.5 rounded-lg hover:bg-white/10">
                 <X className="w-5 h-5" />
               </button>
