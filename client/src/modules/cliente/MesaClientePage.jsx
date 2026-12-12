@@ -1,0 +1,873 @@
+import { useEffect, useState, useCallback, useMemo } from 'react'
+import { useParams, Link } from 'react-router-dom'
+import {
+  ShoppingBag, Sparkles, BellRing, Search, Clock, Star, Plus, Minus, Trash2,
+  CheckCircle2, CreditCard, X, Utensils, AlertTriangle, MessageSquareHeart
+} from 'lucide-react'
+import { apiFetch, getMesaSesionToken, setMesaSesionToken } from '../../services/api'
+import { formatPEN, formatHoraLima } from '../../utils/formato'
+import { useSocket } from '../../hooks/useSocket'
+import { EstadoPedidoBadge, EstadoPagoBadge } from '../../components/EstadoBadge'
+import AsistenteDrawer from '../asistente/AsistenteDrawer'
+
+const PASOS_TIMELINE = [
+  { key: 'CONFIRMADO', label: 'Pago confirmado y recibido' },
+  { key: 'EN_PREPARACION', label: 'En preparación en cocina' },
+  { key: 'LISTO', label: 'Listo para entregar' },
+  { key: 'ASIGNADO_A_MOZO', label: 'En camino a tu mesa' },
+  { key: 'ENTREGADO', label: 'Entregado' }
+]
+
+export default function MesaClientePage() {
+  const { codigo } = useParams()
+  const mesaCodigo = (codigo || 'MESA-01').toUpperCase()
+
+  const [sesionToken, setSesionToken] = useState(() => getMesaSesionToken(mesaCodigo))
+  const [mesa, setMesa] = useState(null)
+  const [carta, setCarta] = useState(null)
+  const [carrito, setCarrito] = useState({ items: [], cantidadTotal: 0, subtotal: 0, descuento: 0, total: 0 })
+  const [pedidos, setPedidos] = useState([])
+  const [pagoInfo, setPagoInfo] = useState({ esSimulado: true, proveedorActivo: 'DEMO' })
+  const [cargando, setCargando] = useState(true)
+  const [errorMesa, setErrorMesa] = useState('')
+  const [toast, setToast] = useState('')
+
+  const [categoriaActiva, setCategoriaActiva] = useState('Todas')
+  const [busqueda, setBusqueda] = useState('')
+  const [soloRapidos, setSoloRapidos] = useState(false)
+
+  const [platoModal, setPlatoModal] = useState(null)
+  const [obsPlato, setObsPlato] = useState('')
+  const [carritoAbierto, setCarritoAbierto] = useState(false)
+  const [asistenteAbierto, setAsistenteAbierto] = useState(false)
+  const [tabVista, setTabVista] = useState('carta')
+
+  const [codigoPromo, setCodigoPromo] = useState('')
+  const [obsPedido, setObsPedido] = useState('')
+  const [metodoPago, setMetodoPago] = useState('YAPE')
+  const [procesandoPago, setProcesandoPago] = useState(false)
+
+  const [pedidoResena, setPedidoResena] = useState(null)
+  const [calGeneral, setCalGeneral] = useState(5)
+  const [calPlatos, setCalPlatos] = useState(5)
+  const [calServicio, setCalServicio] = useState(5)
+  const [comentarioResena, setComentarioResena] = useState('')
+
+  const mostrarToast = useCallback((msg) => {
+    setToast(msg)
+    setTimeout(() => setToast(''), 3500)
+  }, [])
+
+  const cargarDatos = useCallback(async (tok) => {
+    try {
+      const [cartaData, carritoData, pedidosData, pInfo] = await Promise.all([
+        apiFetch('/api/cartas/hoy'),
+        apiFetch(`/api/carrito${codigoPromo ? `?codigoPromocion=${encodeURIComponent(codigoPromo)}` : ''}`, {
+          headers: { 'x-sesion-token': tok }
+        }),
+        apiFetch('/api/pedidos/mis-pedidos', {
+          headers: { 'x-sesion-token': tok }
+        }),
+        apiFetch('/api/pagos/estado')
+      ])
+      setCarta(cartaData)
+      setCarrito(carritoData)
+      setPedidos(pedidosData)
+      setPagoInfo(pInfo)
+    } catch (err) {
+      console.error(err)
+    }
+  }, [codigoPromo])
+
+  useEffect(() => {
+    let active = true
+    async function init() {
+      setCargando(true)
+      setErrorMesa('')
+      try {
+        const res = await apiFetch(`/api/mesas/${mesaCodigo}/sesion`, {
+          method: 'POST',
+          headers: sesionToken ? { 'x-sesion-token': sesionToken } : {},
+          body: JSON.stringify({ tokenSesion: sesionToken || undefined })
+        })
+        if (!active) return
+        setMesaSesionToken(mesaCodigo, res.tokenSesion)
+        setSesionToken(res.tokenSesion)
+        setMesa(res.mesa)
+        await cargarDatos(res.tokenSesion)
+      } catch (err) {
+        if (active) setErrorMesa(err.message)
+      } finally {
+        if (active) setCargando(false)
+      }
+    }
+    init()
+    return () => { active = false }
+  }, [mesaCodigo])
+
+  useSocket({
+    sesionToken,
+    handlers: {
+      carritoActualizado: (nuevoCarrito) => {
+        if (nuevoCarrito) setCarrito(nuevoCarrito)
+      },
+      cartaActualizada: () => {
+        apiFetch('/api/cartas/hoy').then(setCarta).catch(() => {})
+      },
+      mesaActualizada: (m) => {
+        if (m && m.codigo === mesaCodigo) setMesa(m)
+      },
+      pedidoActualizado: (ped) => {
+        setPedidos((prev) => {
+          const existe = prev.some((p) => p.id === ped.id)
+          return existe ? prev.map((p) => (p.id === ped.id ? ped : p)) : [ped, ...prev]
+        })
+        mostrarToast(`Pedido ${ped.codigo}: ${ped.estadoPedido.replace(/_/g, ' ')}`)
+      }
+    }
+  })
+
+  const categorias = useMemo(() => {
+    const set = new Set(['Todas'])
+    for (const cp of carta?.platos || []) {
+      if (cp.plato?.categoria?.nombre) set.add(cp.plato.categoria.nombre)
+    }
+    return Array.from(set)
+  }, [carta])
+
+  const platosFiltrados = useMemo(() => {
+    const lista = carta?.platos || []
+    return lista.filter((cp) => {
+      if (categoriaActiva !== 'Todas' && cp.plato.categoria.nombre !== categoriaActiva) return false
+      if (soloRapidos && cp.plato.tiempoPrepMin > 10) return false
+      if (busqueda.trim()) {
+        const q = busqueda.toLowerCase()
+        const hay = `${cp.plato.nombre} ${cp.plato.descripcion} ${(cp.plato.ingredientes || []).join(' ')}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+  }, [carta, categoriaActiva, soloRapidos, busqueda])
+
+  const platoDelDia = useMemo(() => {
+    return carta?.platos?.find((cp) => cp.esPlatoDelDia) || null
+  }, [carta])
+
+  const carritoPorPlato = useMemo(() => {
+    const map = new Map()
+    for (const it of carrito.items || []) {
+      map.set(it.platoId, (map.get(it.platoId) || 0) + it.cantidad)
+    }
+    return map
+  }, [carrito.items])
+
+  const agregarAlCarrito = async (platoId, cantidad = 1, observaciones = '') => {
+    try {
+      const res = await apiFetch('/api/carrito/items', {
+        method: 'POST',
+        headers: { 'x-sesion-token': sesionToken },
+        body: JSON.stringify({ platoId, cantidad, observaciones })
+      })
+      setCarrito(res.carrito)
+      mostrarToast('Agregado a tu carrito')
+      setPlatoModal(null)
+      setObsPlato('')
+    } catch (err) {
+      mostrarToast(err.message)
+    }
+  }
+
+  const actualizarCantidad = async (itemId, cantidad) => {
+    try {
+      const res = await apiFetch(`/api/carrito/items/${itemId}`, {
+        method: 'PATCH',
+        headers: { 'x-sesion-token': sesionToken },
+        body: JSON.stringify({ cantidad })
+      })
+      setCarrito(res.carrito)
+    } catch (err) {
+      mostrarToast(err.message)
+    }
+  }
+
+  const eliminarItem = async (itemId) => {
+    try {
+      const res = await apiFetch(`/api/carrito/items/${itemId}`, {
+        method: 'DELETE',
+        headers: { 'x-sesion-token': sesionToken }
+      })
+      setCarrito(res.carrito)
+    } catch (err) {
+      mostrarToast(err.message)
+    }
+  }
+
+  const aplicarPromo = async () => {
+    try {
+      const data = await apiFetch(
+        `/api/carrito?codigoPromocion=${encodeURIComponent(codigoPromo.trim())}`,
+        { headers: { 'x-sesion-token': sesionToken } }
+      )
+      setCarrito(data)
+      if (data.errorPromocion) mostrarToast(data.errorPromocion)
+      else if (data.promocionAplicada) mostrarToast(`Promoción ${data.promocionAplicada.codigo} aplicada`)
+    } catch (err) {
+      mostrarToast(err.message)
+    }
+  }
+
+  const confirmarYPagar = async () => {
+    if (procesandoPago || carrito.items.length === 0) return
+    setProcesandoPago(true)
+    try {
+      const creado = await apiFetch('/api/pedidos', {
+        method: 'POST',
+        headers: { 'x-sesion-token': sesionToken },
+        body: JSON.stringify({
+          codigoPromocion: carrito.promocionAplicada?.codigo || null,
+          observaciones: obsPedido
+        })
+      })
+
+      const idempotencyKey = `web-${creado.pedido.id}-${Date.now()}`
+      const pagado = await apiFetch('/api/pagos/confirmar', {
+        method: 'POST',
+        headers: { 'x-sesion-token': sesionToken },
+        body: JSON.stringify({
+          pedidoId: creado.pedido.id,
+          metodo: metodoPago,
+          idempotencyKey
+        })
+      })
+
+      setPedidos((prev) => [pagado.pedido, ...prev])
+      setCarrito({ items: [], cantidadTotal: 0, subtotal: 0, descuento: 0, total: 0 })
+      setCarritoAbierto(false)
+      setTabVista('seguimiento')
+      setObsPedido('')
+      mostrarToast(pagado.message)
+      apiFetch('/api/cartas/hoy').then(setCarta).catch(() => {})
+    } catch (err) {
+      mostrarToast(err.message)
+    } finally {
+      setProcesandoPago(false)
+    }
+  }
+
+  const llamarMozo = async () => {
+    try {
+      const res = await apiFetch(`/api/mesas/${mesaCodigo}/llamar-mozo`, {
+        method: 'POST',
+        body: JSON.stringify({ motivo: 'Cliente solicita atención en mesa' })
+      })
+      setMesa(res.mesa)
+      mostrarToast('Hemos avisado a tu mozo. Enseguida se acerca.')
+    } catch (err) {
+      mostrarToast(err.message)
+    }
+  }
+
+  const enviarResena = async (e) => {
+    e.preventDefault()
+    if (!pedidoResena) return
+    try {
+      await apiFetch('/api/resenas', {
+        method: 'POST',
+        headers: { 'x-sesion-token': sesionToken },
+        body: JSON.stringify({
+          pedidoId: pedidoResena.id,
+          calificacionGeneral: calGeneral,
+          calificacionPlatos: calPlatos,
+          calificacionServicio: calServicio,
+          comentario: comentarioResena
+        })
+      })
+      mostrarToast('¡Gracias por tu calificación!')
+      setPedidoResena(null)
+      setComentarioResena('')
+      cargarDatos(sesionToken)
+    } catch (err) {
+      mostrarToast(err.message)
+    }
+  }
+
+  if (cargando) {
+    return (
+      <div className="min-h-screen bg-[#1A1411] text-[#FAF6F0] flex items-center justify-center p-6">
+        <div className="text-center space-y-3">
+          <Utensils className="w-10 h-10 text-[#C89B3C] mx-auto animate-pulse" />
+          <p className="font-display text-xl font-semibold">Preparando carta para {mesaCodigo}...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (errorMesa) {
+    return (
+      <div className="min-h-screen bg-[#FAF6F0] flex items-center justify-center p-6">
+        <div className="bg-white p-6 rounded-3xl border border-[#1A1411]/10 max-w-sm text-center space-y-4">
+          <AlertTriangle className="w-10 h-10 text-amber-600 mx-auto" />
+          <h2 className="font-display text-xl font-bold">{errorMesa}</h2>
+          <Link to="/" className="inline-block px-5 py-2.5 rounded-full bg-[#B84A27] text-white text-sm font-semibold">
+            Elegir otra mesa
+          </Link>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="min-h-screen bg-[#FAF6F0] pb-28 text-[#1A1411]">
+      {/* Header oscuro elegante */}
+      <header className="sticky top-0 z-30 bg-[#1A1411]/95 backdrop-blur-md text-[#FAF6F0] border-b border-white/10">
+        <div className="max-w-4xl mx-auto px-4 h-16 flex items-center justify-between">
+          <div>
+            <Link to="/" className="font-display font-bold text-lg leading-none block">
+              Sabores Milenarios
+            </Link>
+            <span className="text-[11px] font-semibold text-[#C89B3C] tracking-wider uppercase">
+              {mesa?.codigo} • Piso {mesa?.piso}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={llamarMozo}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors inline-flex items-center gap-1.5 ${
+                mesa?.llamandoMozo
+                  ? 'bg-[#C89B3C] border-[#C89B3C] text-[#1A1411]'
+                  : 'bg-white/10 border-white/15 text-[#FAF6F0] hover:bg-white/20'
+              }`}
+            >
+              <BellRing className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{mesa?.llamandoMozo ? 'Mozo en camino' : 'Llamar mozo'}</span>
+            </button>
+
+            <button
+              onClick={() => setAsistenteAbierto(true)}
+              className="px-3.5 py-1.5 rounded-full bg-[#B84A27] text-white text-xs font-semibold hover:bg-[#96381A] transition-colors inline-flex items-center gap-1.5"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Asistente IA</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Tabs */}
+        <div className="max-w-4xl mx-auto px-4 flex gap-6 border-t border-white/10 text-xs uppercase tracking-wider">
+          <button
+            onClick={() => setTabVista('carta')}
+            className={`py-3 font-bold border-b-2 transition-colors ${
+              tabVista === 'carta' ? 'border-[#C89B3C] text-[#C89B3C]' : 'border-transparent text-[#FAF6F0]/60'
+            }`}
+          >
+            Carta del Día
+          </button>
+          <button
+            onClick={() => setTabVista('seguimiento')}
+            className={`py-3 font-bold border-b-2 transition-colors inline-flex items-center gap-1.5 ${
+              tabVista === 'seguimiento' ? 'border-[#C89B3C] text-[#C89B3C]' : 'border-transparent text-[#FAF6F0]/60'
+            }`}
+          >
+            Mis Pedidos
+            {pedidos.length > 0 && (
+              <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-[#B84A27] text-white">
+                {pedidos.length}
+              </span>
+            )}
+          </button>
+        </div>
+      </header>
+
+      {toast && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-[#1A1411] text-[#C89B3C] border border-[#C89B3C]/40 px-4 py-2.5 rounded-full text-xs font-bold shadow-xl">
+          {toast}
+        </div>
+      )}
+
+      <main className="max-w-4xl mx-auto px-4 pt-5 space-y-6">
+        {tabVista === 'carta' ? (
+          <>
+            {/* Banner inmersivo El plato de hoy */}
+            {platoDelDia && (
+              <section className="relative rounded-3xl overflow-hidden shadow-lg bg-[#1A1411] text-white">
+                <div className="aspect-[16/9] sm:aspect-[21/9] relative">
+                  <img
+                    src={platoDelDia.plato.imagenUrl}
+                    alt={platoDelDia.plato.nombre}
+                    className="w-full h-full object-cover opacity-80"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-r from-[#1A1411] via-[#1A1411]/75 to-transparent" />
+                  <div className="absolute inset-0 p-5 sm:p-8 flex flex-col justify-between max-w-xl">
+                    <span className="self-start px-3 py-1 rounded-full bg-[#C89B3C] text-[#1A1411] text-[11px] font-bold inline-flex items-center gap-1">
+                      <Star className="w-3 h-3 fill-current" /> El plato de hoy
+                    </span>
+                    <div className="space-y-2">
+                      <h2 className="font-display text-2xl sm:text-3xl font-bold leading-tight">
+                        {platoDelDia.plato.nombre}
+                      </h2>
+                      <p className="text-xs sm:text-sm text-white/80 line-clamp-2">{platoDelDia.plato.descripcion}</p>
+                      <div className="flex items-center gap-4 pt-1">
+                        <span className="font-display text-xl font-bold text-[#C89B3C] tabular-nums">
+                          {formatPEN(platoDelDia.precioDia)}
+                        </span>
+                        <button
+                          disabled={platoDelDia.agotado}
+                          onClick={() => agregarAlCarrito(platoDelDia.platoId, 1)}
+                          className="px-4 py-2 rounded-full bg-[#B84A27] text-white text-xs font-bold hover:bg-[#96381A] disabled:opacity-40"
+                        >
+                          {platoDelDia.agotado ? 'Agotado' : '+ Agregar ahora'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* Buscador + Categorías */}
+            <div className="space-y-3">
+              <div className="flex gap-2">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-[#1A1411]/40 absolute left-4 top-3" />
+                  <input
+                    type="text"
+                    value={busqueda}
+                    onChange={(e) => setBusqueda(e.target.value)}
+                    placeholder="Buscar por plato o ingrediente..."
+                    className="w-full pl-11 pr-4 py-2.5 rounded-full bg-white border border-[#1A1411]/10 text-sm focus:outline-none focus:border-[#B84A27]"
+                  />
+                </div>
+                <button
+                  onClick={() => setSoloRapidos((v) => !v)}
+                  className={`px-4 py-2 rounded-full text-xs font-bold border transition-colors ${
+                    soloRapidos
+                      ? 'bg-[#3E5641] text-white border-[#3E5641]'
+                      : 'bg-white text-[#1A1411] border-[#1A1411]/10'
+                  }`}
+                >
+                  Rápidos ≤10m
+                </button>
+              </div>
+
+              <div className="flex gap-2 overflow-x-auto pb-1">
+                {categorias.map((cat) => (
+                  <button
+                    key={cat}
+                    onClick={() => setCategoriaActiva(cat)}
+                    className={`shrink-0 px-4 py-1.5 rounded-full text-xs font-bold border transition-colors ${
+                      categoriaActiva === cat
+                        ? 'bg-[#1A1411] text-[#FAF6F0] border-[#1A1411]'
+                        : 'bg-white text-[#1A1411]/75 border-[#1A1411]/10'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Tarjetas estilo revista gastronómica (layout horizontal) */}
+            {platosFiltrados.length === 0 ? (
+              <div className="bg-white rounded-3xl p-8 text-center border border-[#1A1411]/10">
+                <p className="text-sm text-[#1A1411]/60">No encontramos platos con esos filtros en la carta de hoy.</p>
+              </div>
+            ) : (
+              <div className="grid md:grid-cols-2 gap-4">
+                {platosFiltrados.map((cp) => {
+                  const agotado = cp.agotado || cp.cantidadDisponible <= 0
+                  const cantEnCarrito = carritoPorPlato.get(cp.platoId) || 0
+                  return (
+                    <article
+                      key={cp.id}
+                      className={`bg-white rounded-2xl p-3 border border-[#1A1411]/10 shadow-xs flex gap-3.5 ${
+                        agotado ? 'opacity-60' : 'hover:border-[#B84A27]/40 transition-colors'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPlatoModal(cp)
+                          setObsPlato('')
+                        }}
+                        className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-xl overflow-hidden shrink-0"
+                      >
+                        <img
+                          src={cp.plato.imagenUrl}
+                          alt={cp.plato.nombre}
+                          className="w-full h-full object-cover"
+                        />
+                        {agotado && (
+                          <div className="absolute inset-0 bg-[#1A1411]/70 flex items-center justify-center">
+                            <span className="text-[10px] font-bold text-white uppercase tracking-wider">Agotado</span>
+                          </div>
+                        )}
+                      </button>
+
+                      <div className="flex-1 min-w-0 flex flex-col justify-between">
+                        <div>
+                          <div className="flex items-start justify-between gap-2">
+                            <h3 className="font-display font-bold text-base leading-snug truncate">{cp.plato.nombre}</h3>
+                            <span className="font-bold text-sm text-[#B84A27] tabular-nums shrink-0">
+                              {formatPEN(cp.precioDia)}
+                            </span>
+                          </div>
+                          <p className="text-xs text-[#1A1411]/65 mt-1 line-clamp-2">{cp.plato.descripcion}</p>
+                        </div>
+
+                        <div className="flex items-center justify-between pt-2">
+                          <span className="text-[11px] text-[#1A1411]/55 inline-flex items-center gap-1">
+                            <Clock className="w-3 h-3" /> {cp.plato.tiempoPrepMin}m
+                            {!agotado && ` • ${cp.cantidadDisponible} disp.`}
+                          </span>
+
+                          <button
+                            disabled={agotado}
+                            onClick={() => agregarAlCarrito(cp.platoId, 1)}
+                            className="px-3 py-1.5 rounded-full bg-[#1A1411] text-[#FAF6F0] text-xs font-bold hover:bg-[#B84A27] disabled:bg-stone-300 transition-colors inline-flex items-center gap-1"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            {cantEnCarrito > 0 ? `Agregar (${cantEnCarrito})` : 'Agregar'}
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  )
+                })}
+              </div>
+            )}
+          </>
+        ) : (
+          <section className="space-y-4">
+            {pedidos.length === 0 ? (
+              <div className="bg-white rounded-3xl p-8 text-center border border-[#1A1411]/10 space-y-3">
+                <ShoppingBag className="w-10 h-10 text-[#1A1411]/30 mx-auto" />
+                <p className="text-sm text-[#1A1411]/65">Aún no has realizado pedidos en esta sesión.</p>
+                <button
+                  onClick={() => setTabVista('carta')}
+                  className="px-5 py-2 rounded-full bg-[#B84A27] text-white text-xs font-bold"
+                >
+                  Explorar la carta
+                </button>
+              </div>
+            ) : (
+              pedidos.map((ped) => {
+                const idxPaso = PASOS_TIMELINE.findIndex((p) => p.key === ped.estadoPedido)
+                return (
+                  <div key={ped.id} className="bg-white rounded-3xl p-5 border border-[#1A1411]/10 shadow-xs space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-display font-bold text-lg">{ped.codigo}</span>
+                        <span className="text-xs text-[#1A1411]/55 ml-2">{formatHoraLima(ped.fechaCreacion)}</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        <EstadoPedidoBadge estado={ped.estadoPedido} />
+                        <EstadoPagoBadge estado={ped.estadoPago} />
+                      </div>
+                    </div>
+
+                    {ped.estadoPedido !== 'CANCELADO' && ped.estadoPedido !== 'PENDIENTE_PAGO' && (
+                      <div className="space-y-2 pt-1">
+                        {PASOS_TIMELINE.map((paso, i) => {
+                          const completado = idxPaso >= i
+                          return (
+                            <div key={paso.key} className="flex items-center gap-2.5 text-xs">
+                              <CheckCircle2
+                                className={`w-4 h-4 shrink-0 ${completado ? 'text-[#3E5641]' : 'text-[#1A1411]/20'}`}
+                              />
+                              <span className={completado ? 'font-semibold text-[#1A1411]' : 'text-[#1A1411]/45'}>
+                                {paso.label}
+                              </span>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
+
+                    <div className="border-t border-[#1A1411]/10 pt-3 space-y-1 text-xs">
+                      {ped.detalles?.map((d) => (
+                        <div key={d.id} className="flex justify-between">
+                          <span>{d.cantidad}x {d.nombrePlato}</span>
+                          <span className="tabular-nums font-medium">{formatPEN(d.subtotal)}</span>
+                        </div>
+                      ))}
+                      <div className="flex justify-between font-bold text-sm pt-2 border-t border-[#1A1411]/10">
+                        <span>Total</span>
+                        <span className="text-[#B84A27] tabular-nums">{formatPEN(ped.total)}</span>
+                      </div>
+                    </div>
+
+                    {ped.estadoPedido === 'ENTREGADO' && !ped.resena && (
+                      <button
+                        onClick={() => setPedidoResena(ped)}
+                        className="w-full py-2.5 rounded-full bg-[#C89B3C]/25 text-[#1A1411] text-xs font-bold hover:bg-[#C89B3C]/40 transition-colors inline-flex items-center justify-center gap-1.5"
+                      >
+                        <MessageSquareHeart className="w-4 h-4 text-[#B84A27]" />
+                        Calificar experiencia
+                      </button>
+                    )}
+                    {ped.resena && (
+                      <p className="text-xs text-[#3E5641] font-semibold">
+                        ✓ Ya calificaste este pedido ({ped.resena.calificacionGeneral}/5 ★)
+                      </p>
+                    )}
+                  </div>
+                )
+              })
+            )}
+          </section>
+        )}
+      </main>
+
+      {carrito.cantidadTotal > 0 && (
+        <div className="fixed bottom-5 inset-x-4 z-30 max-w-4xl mx-auto">
+          <button
+            onClick={() => setCarritoAbierto(true)}
+            className="w-full py-3.5 px-5 rounded-full bg-[#1A1411] text-[#FAF6F0] shadow-2xl border border-[#C89B3C]/30 flex items-center justify-between hover:bg-[#2B211C] transition-colors"
+          >
+            <div className="flex items-center gap-3">
+              <span className="w-7 h-7 rounded-full bg-[#B84A27] text-white text-xs font-bold flex items-center justify-center">
+                {carrito.cantidadTotal}
+              </span>
+              <span className="font-semibold text-sm">Ver comanda y pagar</span>
+            </div>
+            <span className="font-bold text-base text-[#C89B3C] tabular-nums">{formatPEN(carrito.total)}</span>
+          </button>
+        </div>
+      )}
+
+      {/* Modal detalle plato */}
+      {platoModal && (
+        <div className="fixed inset-0 z-50 bg-[#1A1411]/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-[#FAF6F0] w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl max-h-[90vh] flex flex-col">
+            <div className="relative aspect-[16/9]">
+              <img src={platoModal.plato.imagenUrl} alt={platoModal.plato.nombre} className="w-full h-full object-cover" />
+              <button
+                onClick={() => setPlatoModal(null)}
+                className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/90 text-[#1A1411] flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4 overflow-y-auto">
+              <div className="flex justify-between items-start gap-2">
+                <h3 className="font-display text-2xl font-bold">{platoModal.plato.nombre}</h3>
+                <span className="font-bold text-xl text-[#B84A27] tabular-nums">{formatPEN(platoModal.precioDia)}</span>
+              </div>
+              <p className="text-sm text-[#1A1411]/75">{platoModal.plato.descripcion}</p>
+              {platoModal.plato.ingredientes?.length > 0 && (
+                <div>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#1A1411]/55 mb-1">Ingredientes</h4>
+                  <p className="text-xs text-[#1A1411]/80">{platoModal.plato.ingredientes.join(', ')}</p>
+                </div>
+              )}
+              {platoModal.plato.alergenos?.length > 0 && (
+                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                  <strong>Alérgenos:</strong> {platoModal.plato.alergenos.join(', ')}
+                </div>
+              )}
+              <div>
+                <label className="block text-xs font-semibold text-[#1A1411]/70 mb-1">
+                  Observaciones para cocina (opcional)
+                </label>
+                <input
+                  type="text"
+                  value={obsPlato}
+                  onChange={(e) => setObsPlato(e.target.value)}
+                  placeholder="Ej: Sin cebolla, poco ají..."
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#1A1411]/15 text-sm"
+                />
+              </div>
+              <button
+                disabled={platoModal.agotado || platoModal.cantidadDisponible <= 0}
+                onClick={() => agregarAlCarrito(platoModal.platoId, 1, obsPlato)}
+                className="w-full py-3 rounded-full bg-[#B84A27] text-white font-semibold text-sm hover:bg-[#96381A] disabled:bg-stone-300"
+              >
+                Agregar a mi comanda • {formatPEN(platoModal.precioDia)}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Drawer Carrito y Pago */}
+      {carritoAbierto && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-[#1A1411]/60 backdrop-blur-xs">
+          <div className="w-full max-w-md bg-[#FAF6F0] h-full flex flex-col shadow-2xl">
+            <div className="px-5 py-4 border-b border-[#1A1411]/10 flex items-center justify-between bg-[#1A1411] text-[#FAF6F0]">
+              <h3 className="font-display font-bold text-lg">Tu Comanda — {mesaCodigo}</h3>
+              <button onClick={() => setCarritoAbierto(false)} className="p-1.5 rounded-lg hover:bg-white/10">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              {pagoInfo.esSimulado && (
+                <div className="p-3 rounded-xl bg-purple-50 border border-purple-200 text-purple-900 text-xs">
+                  <strong>Modo de Pago Simulado:</strong> Esta confirmación simula el pago para fines de demostración. No realiza cargos reales.
+                </div>
+              )}
+
+              {carrito.items.map((it) => (
+                <div key={it.id} className="bg-white p-3 rounded-2xl border border-[#1A1411]/10 flex items-center gap-3">
+                  <img src={it.imagenUrl} alt={it.nombre} className="w-14 h-14 rounded-xl object-cover shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold text-sm truncate">{it.nombre}</p>
+                    <p className="text-xs text-[#B84A27] font-bold tabular-nums">{formatPEN(it.subtotal)}</p>
+                    {it.observaciones && <p className="text-[11px] text-[#1A1411]/60 italic">{it.observaciones}</p>}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button onClick={() => actualizarCantidad(it.id, it.cantidad - 1)} className="w-7 h-7 rounded-full bg-[#EFE7DA] flex items-center justify-center">
+                      <Minus className="w-3.5 h-3.5" />
+                    </button>
+                    <span className="w-5 text-center text-xs font-bold">{it.cantidad}</span>
+                    <button onClick={() => actualizarCantidad(it.id, it.cantidad + 1)} className="w-7 h-7 rounded-full bg-[#EFE7DA] flex items-center justify-center">
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                    <button onClick={() => eliminarItem(it.id)} className="p-1 text-rose-600 ml-1">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+
+              <div className="bg-white p-3.5 rounded-2xl border border-[#1A1411]/10 space-y-2">
+                <label className="text-xs font-semibold text-[#1A1411]/70 block">Código promocional</label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={codigoPromo}
+                    onChange={(e) => setCodigoPromo(e.target.value)}
+                    placeholder="Ej: BIENVENIDA10 o SABORES5"
+                    className="flex-1 px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#1A1411]/15 text-xs uppercase"
+                  />
+                  <button type="button" onClick={aplicarPromo} className="px-4 py-2 rounded-xl bg-[#3E5641] text-white text-xs font-semibold">
+                    Aplicar
+                  </button>
+                </div>
+              </div>
+
+              <div className="bg-white p-3.5 rounded-2xl border border-[#1A1411]/10 space-y-3">
+                <div>
+                  <label className="text-xs font-semibold text-[#1A1411]/70 block mb-1">Notas generales</label>
+                  <input
+                    type="text"
+                    value={obsPedido}
+                    onChange={(e) => setObsPedido(e.target.value)}
+                    placeholder="Ej: Servir bebidas primero..."
+                    className="w-full px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#1A1411]/15 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#1A1411]/70 block mb-1.5">Método de pago</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {['YAPE', 'PLIN', 'TARJETA', 'EFECTIVO'].map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setMetodoPago(m)}
+                        className={`py-2 px-3 rounded-xl text-xs font-semibold border ${
+                          metodoPago === m
+                            ? 'bg-[#B84A27] text-white border-[#B84A27]'
+                            : 'bg-[#FAF6F0] text-[#1A1411] border-[#1A1411]/15'
+                        }`}
+                      >
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-4 bg-white border-t border-[#1A1411]/10 space-y-3">
+              <div className="space-y-1 text-xs">
+                <div className="flex justify-between">
+                  <span>Subtotal</span>
+                  <span className="tabular-nums">{formatPEN(carrito.subtotal)}</span>
+                </div>
+                {carrito.descuento > 0 && (
+                  <div className="flex justify-between text-[#3E5641] font-semibold">
+                    <span>Descuento ({carrito.promocionAplicada?.codigo})</span>
+                    <span className="tabular-nums">- {formatPEN(carrito.descuento)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-base font-bold pt-1 border-t border-[#1A1411]/10">
+                  <span>Total a pagar</span>
+                  <span className="text-[#B84A27] tabular-nums">{formatPEN(carrito.total)}</span>
+                </div>
+              </div>
+
+              <button
+                disabled={procesandoPago || carrito.items.length === 0}
+                onClick={confirmarYPagar}
+                className="w-full py-3.5 rounded-full bg-[#B84A27] text-white font-semibold text-sm hover:bg-[#96381A] disabled:opacity-50 inline-flex items-center justify-center gap-2"
+              >
+                <CreditCard className="w-4 h-4" />
+                {procesandoPago
+                  ? 'Confirmando pago...'
+                  : pagoInfo.esSimulado
+                    ? `Simular Pago (${formatPEN(carrito.total)})`
+                    : `Pagar ${formatPEN(carrito.total)}`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Reseña */}
+      {pedidoResena && (
+        <div className="fixed inset-0 z-50 bg-[#1A1411]/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <form onSubmit={enviarResena} className="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="font-display font-bold text-lg">Califica tu pedido {pedidoResena.codigo}</h3>
+              <button type="button" onClick={() => setPedidoResena(null)}>
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            {[
+              { label: 'Experiencia general', val: calGeneral, set: setCalGeneral },
+              { label: 'Calidad de platos', val: calPlatos, set: setCalPlatos },
+              { label: 'Atención del servicio', val: calServicio, set: setCalServicio }
+            ].map((item) => (
+              <div key={item.label} className="flex items-center justify-between">
+                <span className="text-sm font-medium">{item.label}</span>
+                <div className="flex gap-1">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => item.set(n)}
+                      className={`p-1 ${n <= item.val ? 'text-[#C89B3C]' : 'text-stone-300'}`}
+                    >
+                      <Star className="w-5 h-5 fill-current" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+            <textarea
+              rows={3}
+              value={comentarioResena}
+              onChange={(e) => setComentarioResena(e.target.value)}
+              placeholder="Cuéntanos qué te pareció..."
+              className="w-full p-3 rounded-xl bg-[#FAF6F0] border border-[#1A1411]/15 text-sm"
+            />
+            <button type="submit" className="w-full py-3 rounded-full bg-[#B84A27] text-white font-semibold text-sm hover:bg-[#96381A]">
+              Enviar calificación
+            </button>
+          </form>
+        </div>
+      )}
+
+      <AsistenteDrawer
+        abierto={asistenteAbierto}
+        onCerrar={() => setAsistenteAbierto(false)}
+        rol="CLIENTE"
+        sesionToken={sesionToken}
+        onAgregarPlato={(platoId) => agregarAlCarrito(platoId, 1)}
+        onCarritoActualizado={setCarrito}
+      />
+    </div>
+  )
+}

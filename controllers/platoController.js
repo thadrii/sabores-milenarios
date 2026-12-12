@@ -2,51 +2,61 @@ const PlatoService = require('../services/platoService')
 
 const platoService = new PlatoService()
 
-exports.getAllPlatos = async (req, res) => {
+exports.listarCategorias = async (_req, res) => {
   try {
-    const includeAll = req.query.all === '1'
-    const platos = includeAll ? await platoService.getAll() : await platoService.getActivos()
+    const categorias = await platoService.listarCategorias()
+    res.status(200).json(categorias)
+  } catch (err) {
+    res.status(500).json({ message: err.message })
+  }
+}
+
+exports.listarPlatos = async (req, res) => {
+  try {
+    const soloActivos = req.query.activos === 'true'
+    const platos = await platoService.listarPlatos({
+      soloActivos,
+      categoriaId: req.query.categoriaId
+    })
     res.status(200).json(platos)
-  } catch (error) {
-    res.status(500).json({ error: error.message })
+  } catch (err) {
+    res.status(500).json({ message: err.message })
   }
 }
 
-exports.createPlato = async (req, res) => {
+exports.obtenerPlato = async (req, res) => {
   try {
-    const plato = await platoService.create(req.body)
-    const io = req.app.get('io')
-    if (io) {
-      io.emit('cartaActualizada', await platoService.getActivos())
-    }
-    res.status(201).json({ message: 'Plato creado correctamente', plato })
-  } catch (error) {
-    res.status(400).json({ message: error.message })
+    const plato = await platoService.obtenerPorId(req.params.id)
+    if (!plato) return res.status(404).json({ message: 'Plato no encontrado' })
+    res.status(200).json(plato)
+  } catch (err) {
+    res.status(500).json({ message: err.message })
   }
 }
 
-exports.updatePlato = async (req, res) => {
+exports.crearPlato = async (req, res) => {
   try {
-    const plato = await platoService.update(req.params.id, req.body)
-    const io = req.app.get('io')
-    if (io) {
-      io.emit('cartaActualizada', await platoService.getActivos())
-    }
-    res.status(200).json({ message: 'Plato actualizado correctamente', plato })
-  } catch (error) {
-    res.status(400).json({ message: error.message })
+    const plato = await platoService.crearPlato(req.body)
+    res.status(201).json({ message: 'Plato creado', plato })
+  } catch (err) {
+    res.status(400).json({ message: err.message })
   }
 }
 
-exports.deletePlato = async (req, res) => {
+exports.actualizarPlato = async (req, res) => {
   try {
-    await platoService.remove(req.params.id)
-    const io = req.app.get('io')
-    if (io) {
-      io.emit('cartaActualizada', await platoService.getActivos())
-    }
-    res.status(200).json({ message: 'Plato eliminado correctamente' })
-  } catch (error) {
-    res.status(404).json({ message: error.message })
+    const plato = await platoService.actualizarPlato(req.params.id, req.body)
+    res.status(200).json({ message: 'Plato actualizado', plato })
+  } catch (err) {
+    res.status(400).json({ message: err.message })
+  }
+}
+
+exports.eliminarPlato = async (req, res) => {
+  try {
+    await platoService.eliminarODesactivar(req.params.id)
+    res.status(200).json({ message: 'Plato eliminado o desactivado' })
+  } catch (err) {
+    res.status(400).json({ message: err.message })
   }
 }

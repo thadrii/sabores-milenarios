@@ -1,23 +1,39 @@
 {
-  "name": "el-buen-sabor-node",
-  "version": "1.0.0",
-  "description": "Sistema web en tiempo real para pedidos, cocina, meseros y pagos en restaurante (estilo node502)",
+  "name": "sabores-milenarios",
+  "version": "2.0.0",
+  "description": "Sistema integral de gestión gastronómica, pedidos digitales en tiempo real y agente IA para el restaurante Sabores Milenarios",
   "main": "app.js",
   "scripts": {
     "start": "node app.js",
     "dev": "nodemon app.js",
-    "seed": "node seed.js"
+    "build": "npm --prefix client install && npm --prefix client run build",
+    "client:dev": "npm --prefix client run dev",
+    "db:generate": "prisma generate",
+    "db:push": "prisma db push",
+    "db:migrate": "prisma migrate deploy",
+    "db:migrate:dev": "prisma migrate dev",
+    "db:seed": "node prisma/seed.js",
+    "test": "node --test tests/*.test.js"
   },
-  "author": "Jack Tejada",
+  "author": "Sabores Milenarios",
   "license": "ISC",
   "devDependencies": {
-    "nodemon": "^3.1.14"
+    "nodemon": "^3.1.14",
+    "prisma": "^6.6.0"
   },
   "dependencies": {
+    "@neon/config": "^1.14.20",
+    "@neon/env": "^2.1.23",
+    "@prisma/client": "^6.6.0",
     "bcrypt": "^6.0.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
     "ejs": "^5.0.1",
     "express": "^5.1.0",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.3",
-    "socket.io": "^4.8.3"
+    "socket.io": "^4.8.3",
+    "zod": "^3.24.2"
   }
 }

@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: sabores-milenarios
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run db:generate && npm run build
+    startCommand: npm run db:push && npm run db:seed && npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TZ
+        value: America/Lima
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: IA_PROVIDER
+        value: openai
+      - key: OPENAI_API_KEYS
+        sync: false
+      - key: GROQ_API_KEYS
+        sync: false
+      - key: GEMINI_API_KEYS
+        sync: false
+      - key: PAYMENT_PROVIDER
+        value: demo
+      - key: ALLOW_DEMO_SEED
+        value: "true"

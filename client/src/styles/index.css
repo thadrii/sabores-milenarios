@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --color-crema: #FAF6F0;
+  --color-marfil: #F3ECE1;
+  --color-carbon: #241B15;
+  --color-terracota: #B84A27;
+  --color-terracota-oscuro: #96381A;
+  --color-oliva: #3E5641;
+  --color-dorado: #C89B3C;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-crema);
+    color: var(--color-carbon);
+  }
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

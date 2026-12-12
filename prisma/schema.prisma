@@ -1,0 +1,315 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum RolUsuario {
+  ADMIN
+  CHEF
+  MOZO
+  CLIENTE
+}
+
+enum EstadoMesa {
+  LIBRE
+  OCUPADA
+  ATENCION
+  RESERVADA
+}
+
+enum EstadoCarta {
+  BORRADOR
+  PUBLICADA
+}
+
+enum EstadoPedido {
+  PENDIENTE_PAGO
+  CONFIRMADO
+  EN_PREPARACION
+  LISTO
+  ASIGNADO_A_MOZO
+  ENTREGADO
+  CANCELADO
+}
+
+enum EstadoPago {
+  PENDIENTE
+  APROBADO
+  RECHAZADO
+  SIMULADO
+  REEMBOLSADO
+}
+
+enum ProveedorPago {
+  DEMO
+  CULQI
+}
+
+enum MetodoPago {
+  YAPE
+  PLIN
+  TARJETA
+  EFECTIVO
+  SIMULADO
+}
+
+enum TipoDescuento {
+  PORCENTAJE
+  MONTO_FIJO
+}
+
+model Usuario {
+  id             String           @id @default(uuid())
+  nombre         String
+  email          String           @unique
+  passwordHash   String
+  rol            RolUsuario       @default(CLIENTE)
+  activo         Boolean          @default(true)
+  creadoEn       DateTime         @default(now())
+  actualizadoEn  DateTime         @updatedAt
+  pedidosCreados Pedido[]         @relation("PedidosCreados")
+  pedidosMozo    Pedido[]         @relation("PedidosMozo")
+  conversaciones ConversacionIA[]
+}
+
+model Mesa {
+  id            String          @id @default(uuid())
+  codigo        String          @unique
+  numero        Int             @unique
+  piso          Int             @default(1)
+  capacidad     Int             @default(4)
+  estado        EstadoMesa      @default(LIBRE)
+  llamandoMozo  Boolean         @default(false)
+  motivoLlamado String?
+  creadoEn      DateTime        @default(now())
+  actualizadoEn DateTime        @updatedAt
+  sesiones      SesionCliente[]
+  pedidos       Pedido[]
+}
+
+model SesionCliente {
+  id             String           @id @default(uuid())
+  tokenSesion    String           @unique
+  mesaId         String
+  mesa           Mesa             @relation(fields: [mesaId], references: [id])
+  nombreCliente  String?
+  activa         Boolean          @default(true)
+  creadoEn       DateTime         @default(now())
+  expiraEn       DateTime
+  carritoItems   CarritoItem[]
+  pedidos        Pedido[]
+  resenas        Resena[]
+  conversaciones ConversacionIA[]
+}
+
+model Categoria {
+  id       String  @id @default(uuid())
+  nombre   String  @unique
+  slug     String  @unique
+  orden    Int     @default(0)
+  activa   Boolean @default(true)
+  platos   Plato[]
+}
+
+model Plato {
+  id              String          @id @default(uuid())
+  nombre          String          @unique
+  descripcion     String
+  precioBase      Decimal         @db.Decimal(10, 2)
+  imagenUrl       String
+  ingredientes    String[]
+  alergenos       String[]
+  etiquetas       String[]
+  tiempoPrepMin   Int             @default(12)
+  recomendadoChef Boolean         @default(false)
+  activo          Boolean         @default(true)
+  categoriaId     String
+  categoria       Categoria       @relation(fields: [categoriaId], references: [id])
+  creadoEn        DateTime        @default(now())
+  actualizadoEn   DateTime        @updatedAt
+  cartas          CartaPlato[]
+  carritoItems    CarritoItem[]
+  detallesPedido  DetallePedido[]
+}
+
+model CartaDelDia {
+  id            String       @id @default(uuid())
+  fecha         DateTime     @unique @db.Date
+  titulo        String
+  descripcion   String?
+  estado        EstadoCarta  @default(BORRADOR)
+  publicadaEn   DateTime?
+  creadoEn      DateTime     @default(now())
+  actualizadoEn DateTime     @updatedAt
+  platos        CartaPlato[]
+}
+
+model CartaPlato {
+  id                 String      @id @default(uuid())
+  cartaId            String
+  carta              CartaDelDia @relation(fields: [cartaId], references: [id], onDelete: Cascade)
+  platoId            String
+  plato              Plato       @relation(fields: [platoId], references: [id], onDelete: Cascade)
+  precioDia          Decimal     @db.Decimal(10, 2)
+  cantidadDisponible Int         @default(20)
+  cantidadVendida    Int         @default(0)
+  agotado            Boolean     @default(false)
+  esPlatoDelDia      Boolean     @default(false)
+
+  @@unique([cartaId, platoId])
+}
+
+model CarritoItem {
+  id              String        @id @default(uuid())
+  sesionClienteId String
+  sesionCliente   SesionCliente @relation(fields: [sesionClienteId], references: [id], onDelete: Cascade)
+  platoId         String
+  plato           Plato         @relation(fields: [platoId], references: [id])
+  cantidad        Int           @default(1)
+  observaciones   String?
+  creadoEn        DateTime      @default(now())
+  actualizadoEn   DateTime      @updatedAt
+
+  @@index([sesionClienteId])
+}
+
+model Promocion {
+  id            String        @id @default(uuid())
+  codigo        String        @unique
+  nombre        String
+  descripcion   String
+  tipo          TipoDescuento
+  valor         Decimal       @db.Decimal(10, 2)
+  montoMinimo   Decimal       @default(0) @db.Decimal(10, 2)
+  fechaInicio   DateTime
+  fechaFin      DateTime
+  acumulable    Boolean       @default(false)
+  activa        Boolean       @default(true)
+  creadoEn      DateTime      @default(now())
+  actualizadoEn DateTime      @updatedAt
+  pedidos       Pedido[]
+}
+
+model Pedido {
+  id              String          @id @default(uuid())
+  codigo          String          @unique
+  mesaId          String
+  mesa            Mesa            @relation(fields: [mesaId], references: [id])
+  sesionClienteId String?
+  sesionCliente   SesionCliente?  @relation(fields: [sesionClienteId], references: [id])
+  usuarioId       String?
+  usuario         Usuario?        @relation("PedidosCreados", fields: [usuarioId], references: [id])
+  mozoId          String?
+  mozo            Usuario?        @relation("PedidosMozo", fields: [mozoId], references: [id])
+  promocionId     String?
+  promocion       Promocion?      @relation(fields: [promocionId], references: [id])
+  estadoPedido    EstadoPedido    @default(PENDIENTE_PAGO)
+  estadoPago      EstadoPago      @default(PENDIENTE)
+  subtotal        Decimal         @db.Decimal(10, 2)
+  descuento       Decimal         @default(0) @db.Decimal(10, 2)
+  total           Decimal         @db.Decimal(10, 2)
+  tiempoEstimado  Int             @default(15)
+  observaciones   String?
+  fechaCreacion   DateTime        @default(now())
+  confirmadoEn    DateTime?
+  iniciadoEn      DateTime?
+  listoEn         DateTime?
+  asignadoEn      DateTime?
+  entregadoEn     DateTime?
+  canceladoEn     DateTime?
+  detalles        DetallePedido[]
+  pagos           Pago[]
+  resena          Resena?
+  notificaciones  Notificacion[]
+
+  @@index([mesaId, estadoPedido])
+  @@index([fechaCreacion])
+}
+
+model DetallePedido {
+  id             String  @id @default(uuid())
+  pedidoId       String
+  pedido         Pedido  @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+  platoId        String
+  plato          Plato   @relation(fields: [platoId], references: [id])
+  nombrePlato    String
+  cantidad       Int
+  precioUnitario Decimal @db.Decimal(10, 2)
+  subtotal       Decimal @db.Decimal(10, 2)
+  observaciones  String?
+}
+
+model Pago {
+  id                   String        @id @default(uuid())
+  pedidoId             String
+  pedido               Pedido        @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+  proveedor            ProveedorPago @default(DEMO)
+  metodo               MetodoPago    @default(SIMULADO)
+  estado               EstadoPago    @default(PENDIENTE)
+  monto                Decimal       @db.Decimal(10, 2)
+  moneda               String        @default("PEN")
+  referenciaExterna    String?
+  comprobante          String?
+  idempotencyKey       String        @unique
+  esSimulado           Boolean       @default(true)
+  metadatosNoSensibles Json?
+  creadoEn             DateTime      @default(now())
+  confirmadoEn         DateTime?
+}
+
+model Resena {
+  id                  String         @id @default(uuid())
+  pedidoId            String         @unique
+  pedido              Pedido         @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+  sesionClienteId     String?
+  sesionCliente       SesionCliente? @relation(fields: [sesionClienteId], references: [id])
+  calificacionGeneral Int
+  calificacionPlatos  Int
+  calificacionServicio Int
+  comentario          String?
+  creadoEn            DateTime       @default(now())
+}
+
+model Notificacion {
+  id          String   @id @default(uuid())
+  rolDestino  String?
+  mesaCodigo  String?
+  pedidoId    String?
+  pedido      Pedido?  @relation(fields: [pedidoId], references: [id], onDelete: SetNull)
+  tipo        String
+  titulo      String
+  mensaje     String
+  leida       Boolean  @default(false)
+  creadoEn    DateTime @default(now())
+
+  @@index([rolDestino, leida])
+  @@index([mesaCodigo])
+}
+
+model ConversacionIA {
+  id              String         @id @default(uuid())
+  sesionClienteId String?
+  sesionCliente   SesionCliente? @relation(fields: [sesionClienteId], references: [id], onDelete: Cascade)
+  usuarioId       String?
+  usuario         Usuario?       @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  rolContexto     RolUsuario     @default(CLIENTE)
+  creadoEn        DateTime       @default(now())
+  actualizadoEn   DateTime       @updatedAt
+  mensajes        MensajeIA[]
+}
+
+model MensajeIA {
+  id               String         @id @default(uuid())
+  conversacionId   String
+  conversacion     ConversacionIA @relation(fields: [conversacionId], references: [id], onDelete: Cascade)
+  emisor           String
+  contenido        String
+  herramientasJson Json?
+  proveedor        String?
+  creadoEn         DateTime       @default(now())
+}

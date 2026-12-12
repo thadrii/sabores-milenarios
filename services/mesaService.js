@@ -1,75 +1,136 @@
-const Mesa = require('../models/mesaModel')
-const Pedido = require('../models/pedidoModel')
+const crypto = require('crypto')
+const prisma = require('../database/prisma')
 
 class MesaService {
   async getAll() {
-    const mesas = await Mesa.find()
-    return mesas.sort((a, b) => a.numero - b.numero)
+    return prisma.mesa.findMany({
+      orderBy: { numero: 'asc' },
+      include: {
+        pedidos: {
+          where: {
+            estadoPedido: {
+              in: ['PENDIENTE_PAGO', 'CONFIRMADO', 'EN_PREPARACION', 'LISTO', 'ASIGNADO_A_MOZO']
+            }
+          },
+          orderBy: { fechaCreacion: 'desc' },
+          take: 1,
+          select: {
+            id: true,
+            codigo: true,
+            estadoPedido: true,
+            estadoPago: true,
+            total: true,
+            fechaCreacion: true
+          }
+        }
+      }
+    })
   }
 
   async getByCodigo(codigo) {
-    if (typeof codigo !== 'string') return null
-    return Mesa.findOne({ codigo: codigo.trim().toUpperCase() })
+    const clean = typeof codigo === 'string' ? codigo.trim().toUpperCase() : ''
+    if (!clean) return null
+    return prisma.mesa.findUnique({ where: { codigo: clean } })
   }
 
-  async getDetalleConPedido(codigo) {
-    const mesa = await this.getByCodigo(codigo)
-    if (!mesa) return null
-    let pedidoActivo = null
-    if (mesa.pedidoActivoId) {
-      pedidoActivo = await Pedido.findById(mesa.pedidoActivoId)
-    }
-    return { mesa, pedidoActivo }
-  }
-
-  async llamarMozo(codigo, motivo = 'Asistencia en mesa') {
-    const mesa = await this.getByCodigo(codigo)
+  async iniciarOAsignarSesion(codigoMesa, { tokenSesionExistente, nombreCliente } = {}) {
+    const mesa = await this.getByCodigo(codigoMesa)
     if (!mesa) {
-      throw new Error('Mesa no encontrada')
+      const err = new Error(`La mesa ${codigoMesa} no existe`)
+      err.status = 404
+      throw err
     }
-    const updated = await Mesa.updateById(mesa.id, {
-      llamandoMozo: true,
-      motivoLlamado: motivo,
-      ultimoLlamadoAt: Date.now()
+
+    if (tokenSesionExistente) {
+      const existente = await prisma.sesionCliente.findUnique({
+        where: { tokenSesion: tokenSesionExistente },
+        include: { mesa: true }
+      })
+      if (existente && existente.activa && existente.mesaId === mesa.id && existente.expiraEn > new Date()) {
+        return { sesion: existente, mesa }
+      }
+    }
+
+    const tokenSesion = crypto.randomBytes(24).toString('hex')
+    const expiraEn = new Date(Date.now() + 12 * 60 * 60 * 1000)
+
+    const sesion = await prisma.sesionCliente.create({
+      data: {
+        tokenSesion,
+        mesaId: mesa.id,
+        nombreCliente: nombreCliente ? String(nombreCliente).trim().slice(0, 80) : null,
+        activa: true,
+        expiraEn
+      },
+      include: { mesa: true }
     })
-    return updated
+
+    return { sesion, mesa }
   }
 
-  async pedirCuenta(codigo) {
-    const mesa = await this.getByCodigo(codigo)
+  async llamarMozo(codigoMesa, motivo = 'Solicita atención en mesa') {
+    const mesa = await this.getByCodigo(codigoMesa)
     if (!mesa) {
-      throw new Error('Mesa no encontrada')
+      const err = new Error('Mesa no encontrada')
+      err.status = 404
+      throw err
     }
-    const updated = await Mesa.updateById(mesa.id, {
-      estado: 'PIDIENDO_CUENTA',
-      llamandoMozo: true,
-      motivoLlamado: 'Solicita la cuenta en mesa',
-      ultimoLlamadoAt: Date.now()
+
+    const actualizada = await prisma.mesa.update({
+      where: { id: mesa.id },
+      data: {
+        llamandoMozo: true,
+        motivoLlamado: String(motivo || 'Solicita atención en mesa').trim().slice(0, 140),
+        estado: mesa.estado === 'LIBRE' ? 'ATENCION' : mesa.estado
+      }
     })
-    return updated
+
+    await prisma.notificacion.create({
+      data: {
+        rolDestino: 'MOZO',
+        mesaCodigo: actualizada.codigo,
+        tipo: 'LLAMADO_MOZO',
+        titulo: `Atención en ${actualizada.codigo}`,
+        mensaje: actualizada.motivoLlamado || 'El cliente solicita al mozo'
+      }
+    })
+
+    return actualizada
   }
 
-  async atenderLlamado(codigo) {
-    const mesa = await this.getByCodigo(codigo)
+  async atenderLlamado(codigoMesa) {
+    const mesa = await this.getByCodigo(codigoMesa)
     if (!mesa) {
-      throw new Error('Mesa no encontrada')
+      const err = new Error('Mesa no encontrada')
+      err.status = 404
+      throw err
     }
-    const nuevoEstado = mesa.pedidoActivoId ? 'OCUPADA' : 'LIBRE'
-    return Mesa.updateById(mesa.id, {
-      estado: nuevoEstado,
-      llamandoMozo: false,
-      motivoLlamado: null
+
+    const tienePedidoActivo = await prisma.pedido.count({
+      where: {
+        mesaId: mesa.id,
+        estadoPedido: { in: ['CONFIRMADO', 'EN_PREPARACION', 'LISTO', 'ASIGNADO_A_MOZO'] }
+      }
+    })
+
+    return prisma.mesa.update({
+      where: { id: mesa.id },
+      data: {
+        llamandoMozo: false,
+        motivoLlamado: null,
+        estado: tienePedidoActivo > 0 ? 'OCUPADA' : 'LIBRE'
+      }
     })
   }
 
-  async liberarMesa(codigo) {
-    const mesa = await this.getByCodigo(codigo)
-    if (!mesa) return null
-    return Mesa.updateById(mesa.id, {
-      estado: 'LIBRE',
-      pedidoActivoId: null,
-      llamandoMozo: false,
-      motivoLlamado: null
+  async liberarMesa(mesaId) {
+    return prisma.mesa.update({
+      where: { id: mesaId },
+      data: {
+        estado: 'LIBRE',
+        llamandoMozo: false,
+        motivoLlamado: null
+      }
     })
   }
 }

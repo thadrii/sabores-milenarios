@@ -1,12 +1,13 @@
 const express = require('express')
-const router = express.Router()
 const mesaController = require('../controllers/mesaController')
-const { verifyToken, requireRoles } = require('../middlewares/verifyToken')
+const { verifyToken, requireRoles } = require('../middlewares/auth')
+
+const router = express.Router()
 
 router.get('/', mesaController.getAllMesas)
-router.get('/:codigo', mesaController.getMesa)
+router.get('/:codigo', mesaController.getMesaByCodigo)
+router.post('/:codigo/sesion', mesaController.iniciarSesionMesa)
 router.post('/:codigo/llamar-mozo', mesaController.llamarMozo)
-router.post('/:codigo/pedir-cuenta', mesaController.pedirCuenta)
-router.patch('/:codigo/atender', verifyToken, requireRoles('mozo', 'admin'), mesaController.atenderMesa)
+router.patch('/:codigo/atender', verifyToken, requireRoles('MOZO', 'ADMIN'), mesaController.atenderLlamado)
 
 module.exports = router

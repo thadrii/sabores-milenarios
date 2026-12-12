@@ -1,209 +1,438 @@
-const Pedido = require('../models/pedidoModel')
-const Plato = require('../models/platoModel')
-const Mesa = require('../models/mesaModel')
-const MesaService = require('./mesaService')
+const crypto = require('crypto')
+const prisma = require('../database/prisma')
+const CarritoService = require('./carritoService')
+const { getPaymentProvider } = require('./pagos')
+const { getFechaLimaDate } = require('../utils/fecha')
+const { round2 } = require('../utils/moneda')
 
-const mesaService = new MesaService()
+const carritoService = new CarritoService()
 
-const TRANSICIONES = {
-  CREADO: ['EN_COCINA', 'CANCELADO'],
-  EN_COCINA: ['LISTO', 'CANCELADO'],
-  LISTO: ['ENTREGADO'],
+const TRANSICIONES_PEDIDO = {
+  PENDIENTE_PAGO: ['CONFIRMADO', 'CANCELADO'],
+  CONFIRMADO: ['EN_PREPARACION', 'CANCELADO'],
+  EN_PREPARACION: ['LISTO'],
+  LISTO: ['ASIGNADO_A_MOZO'],
+  ASIGNADO_A_MOZO: ['ENTREGADO'],
   ENTREGADO: [],
-  PAGADO: [],
   CANCELADO: []
 }
 
-const METODOS_PAGO = ['Tarjeta', 'Yape / Plin', 'Efectivo']
+const ROLES_TRANSICION = {
+  EN_PREPARACION: ['CHEF', 'ADMIN'],
+  LISTO: ['CHEF', 'ADMIN'],
+  ASIGNADO_A_MOZO: ['MOZO', 'ADMIN'],
+  ENTREGADO: ['MOZO', 'ADMIN'],
+  CANCELADO: ['ADMIN']
+}
 
-class PedidoService {
-  async getAll() {
-    const pedidos = await Pedido.find()
-    return pedidos.sort((a, b) => b.createdAt - a.createdAt)
-  }
-
-  async getById(id) {
-    return Pedido.findById(id)
-  }
-
-  async getActivosCocina() {
-    const pedidos = await Pedido.find()
-    return pedidos
-      .filter((p) => p.estado === 'CREADO' || p.estado === 'EN_COCINA')
-      .sort((a, b) => a.createdAt - b.createdAt)
-  }
-
-  async getActivosMozo() {
-    const pedidos = await Pedido.find()
-    const activos = ['LISTO', 'EN_COCINA', 'CREADO', 'ENTREGADO']
-    const prioridad = { LISTO: 0, EN_COCINA: 1, CREADO: 2, ENTREGADO: 3 }
-    return pedidos
-      .filter((p) => activos.includes(p.estado))
-      .sort((a, b) => prioridad[a.estado] - prioridad[b.estado] || a.createdAt - b.createdAt)
-  }
-
-  async getActivoPorMesa(mesaCodigo) {
-    const codigo = typeof mesaCodigo === 'string' ? mesaCodigo.trim().toUpperCase() : ''
-    if (!codigo) return null
-    const mesa = await Mesa.findOne({ codigo })
-    if (!mesa || !mesa.pedidoActivoId) return null
-    return Pedido.findById(mesa.pedidoActivoId)
-  }
-
-  async createPedido({ mesaCodigo, items, notasGenerales = '', creadoPor = 'Cliente QR' }) {
-    const codigoMesa = typeof mesaCodigo === 'string' ? mesaCodigo.trim().toUpperCase() : ''
-    const mesa = await Mesa.findOne({ codigo: codigoMesa })
-    if (!mesa) {
-      throw new Error('Mesa no encontrada')
-    }
-    if (!Array.isArray(items) || items.length === 0) {
-      throw new Error('Debe agregar al menos un plato al pedido')
-    }
-
-    const detalleItems = []
-    let total = 0
-    let tiempoEstimado = 0
-
-    for (const item of items) {
-      const cantidad = Number(item.cantidad)
-      if (!item.platoId || !Number.isInteger(cantidad) || cantidad <= 0) {
-        throw new Error('Cada plato debe tener una cantidad entera positiva')
-      }
-      const plato = await Plato.findById(item.platoId)
-      if (!plato || !plato.activo) {
-        throw new Error('Uno de los platos seleccionados no está disponible')
-      }
-      const subtotal = Number((plato.precio * cantidad).toFixed(2))
-      total += subtotal
-      tiempoEstimado = Math.max(tiempoEstimado, plato.tiempoPrepMin || 10)
-      detalleItems.push({
-        platoId: plato.id,
-        nombre: plato.nombre,
-        icono: plato.icono || '🍽️',
-        cantidad,
-        precio: plato.precio,
-        subtotal,
-        notas: typeof item.notas === 'string' ? item.notas.trim().slice(0, 120) : ''
-      })
-    }
-
-    total = Number(total.toFixed(2))
-
-    // Si la mesa ya tiene un pedido activo no pagado, anexamos los nuevos platos y reenviamos a cocina
-    if (mesa.pedidoActivoId) {
-      const pedidoActual = await Pedido.findById(mesa.pedidoActivoId)
-      if (pedidoActual && !['PAGADO', 'CANCELADO'].includes(pedidoActual.estado)) {
-        const nuevosItems = [...pedidoActual.items]
-        for (const nuevo of detalleItems) {
-          const existente = nuevosItems.find(
-            (x) => x.platoId === nuevo.platoId && (x.notas || '') === (nuevo.notas || '')
-          )
-          if (existente) {
-            existente.cantidad += nuevo.cantidad
-            existente.subtotal = Number((existente.cantidad * existente.precio).toFixed(2))
-          } else {
-            nuevosItems.push(nuevo)
-          }
-        }
-        const nuevoTotal = Number(nuevosItems.reduce((acc, it) => acc + it.subtotal, 0).toFixed(2))
-        const estadoReenvio = pedidoActual.estado === 'ENTREGADO' || pedidoActual.estado === 'LISTO'
-          ? 'CREADO'
-          : pedidoActual.estado
-
-        const pedidoActualizado = await Pedido.updateById(pedidoActual.id, {
-          items: nuevosItems,
-          total: nuevoTotal,
-          estado: estadoReenvio,
-          notasGenerales: notasGenerales ? String(notasGenerales).trim() : pedidoActual.notasGenerales
-        })
-
-        return { pedido: pedidoActualizado, mesa, esAdicional: true }
-      }
-    }
-
-    const totalPedidos = await Pedido.countDocuments()
-    const codigoPedido = `PED-${String(totalPedidos + 1).padStart(4, '0')}`
-
-    const pedido = await Pedido.create({
-      codigo: codigoPedido,
-      mesaCodigo: mesa.codigo,
-      items: detalleItems,
-      notasGenerales: typeof notasGenerales === 'string' ? notasGenerales.trim().slice(0, 200) : '',
-      estado: 'CREADO',
-      total,
-      tiempoEstimadoMin: tiempoEstimado,
-      metodoPago: null,
-      comprobante: null,
-      creadoPor,
-      startedAt: null,
-      readyAt: null,
-      deliveredAt: null,
-      paidAt: null
-    })
-
-    const mesaActualizada = await Mesa.updateById(mesa.id, {
-      estado: 'OCUPADA',
-      pedidoActivoId: pedido.id,
-      llamandoMozo: false,
-      motivoLlamado: null
-    })
-
-    return { pedido, mesa: mesaActualizada, esAdicional: false }
-  }
-
-  async actualizarEstado(id, nuevoEstado) {
-    const pedido = await Pedido.findById(id)
-    if (!pedido) {
-      throw new Error('Pedido no encontrado')
-    }
-    const permitidos = TRANSICIONES[pedido.estado] || []
-    if (!permitidos.includes(nuevoEstado)) {
-      throw new Error(`No se puede pasar de ${pedido.estado} a ${nuevoEstado}`)
-    }
-
-    const now = Date.now()
-    const patch = { estado: nuevoEstado }
-    if (nuevoEstado === 'EN_COCINA') patch.startedAt = now
-    if (nuevoEstado === 'LISTO') patch.readyAt = now
-    if (nuevoEstado === 'ENTREGADO') patch.deliveredAt = now
-
-    const updated = await Pedido.updateById(id, patch)
-
-    let mesaActualizada = null
-    if (nuevoEstado === 'CANCELADO') {
-      mesaActualizada = await mesaService.liberarMesa(pedido.mesaCodigo)
-    }
-
-    return { pedido: updated, mesa: mesaActualizada }
-  }
-
-  async pagarPedido(id, metodoPago) {
-    const pedido = await Pedido.findById(id)
-    if (!pedido) {
-      throw new Error('Pedido no encontrado')
-    }
-    if (pedido.estado === 'PAGADO') {
-      throw new Error('Este pedido ya fue pagado')
-    }
-    if (pedido.estado === 'CANCELADO') {
-      throw new Error('No se puede pagar un pedido cancelado')
-    }
-    if (!METODOS_PAGO.includes(metodoPago)) {
-      throw new Error('Método de pago no válido')
-    }
-
-    const now = Date.now()
-    const comprobante = `BOL-${Math.random().toString(36).slice(2, 8).toUpperCase()}`
-    const pedidoPagado = await Pedido.updateById(id, {
-      estado: 'PAGADO',
-      metodoPago,
-      comprobante,
-      paidAt: now
-    })
-
-    const mesaActualizada = await mesaService.liberarMesa(pedido.mesaCodigo)
-    return { pedido: pedidoPagado, mesa: mesaActualizada }
+const INCLUDE_PEDIDO = {
+  mesa: true,
+  detalles: {
+    include: { plato: true }
+  },
+  pagos: {
+    orderBy: { creadoEn: 'desc' }
+  },
+  resena: true,
+  promocion: true,
+  mozo: {
+    select: { id: true, nombre: true, email: true }
   }
 }
 
-module.exports = PedidoService
+class PedidoService {
+  async listarPedidos({ estadoPedido, estadoPago, mesaCodigo, fecha } = {}) {
+    const where = {}
+    if (estadoPedido) where.estadoPedido = estadoPedido
+    if (estadoPago) where.estadoPago = estadoPago
+    if (mesaCodigo) {
+      where.mesa = { codigo: mesaCodigo.trim().toUpperCase() }
+    }
+    if (fecha) {
+      const inicio = getFechaLimaDate(fecha)
+      const fin = new Date(inicio.getTime() + 24 * 60 * 60 * 1000)
+      where.fechaCreacion = { gte: inicio, lt: fin }
+    }
+
+    return prisma.pedido.findMany({
+      where,
+      include: INCLUDE_PEDIDO,
+      orderBy: { fechaCreacion: 'desc' }
+    })
+  }
+
+  async obtenerPorId(id) {
+    return prisma.pedido.findUnique({
+      where: { id },
+      include: INCLUDE_PEDIDO
+    })
+  }
+
+  async listarCocina() {
+    return prisma.pedido.findMany({
+      where: {
+        estadoPedido: { in: ['CONFIRMADO', 'EN_PREPARACION', 'LISTO'] }
+      },
+      include: INCLUDE_PEDIDO,
+      orderBy: { fechaCreacion: 'asc' }
+    })
+  }
+
+  async listarMozo() {
+    return prisma.pedido.findMany({
+      where: {
+        estadoPedido: { in: ['CONFIRMADO', 'EN_PREPARACION', 'LISTO', 'ASIGNADO_A_MOZO', 'ENTREGADO'] }
+      },
+      include: INCLUDE_PEDIDO,
+      orderBy: { fechaCreacion: 'desc' },
+      take: 40
+    })
+  }
+
+  async listarPedidosPorSesion(sesionClienteId) {
+    return prisma.pedido.findMany({
+      where: { sesionClienteId },
+      include: INCLUDE_PEDIDO,
+      orderBy: { fechaCreacion: 'desc' }
+    })
+  }
+
+  async crearPedidoDesdeCarrito(sesionCliente, { codigoPromocion, observaciones = '' } = {}) {
+    const carrito = await carritoService.obtenerCarrito(sesionCliente.id, codigoPromocion)
+    if (!carrito.items || carrito.items.length === 0) {
+      const err = new Error('Tu carrito está vacío')
+      err.status = 400
+      throw err
+    }
+
+    for (const item of carrito.items) {
+      if (item.agotado || item.cantidad > item.stockDisponible) {
+        const err = new Error(`Stock insuficiente para ${item.nombre} (disponible: ${item.stockDisponible})`)
+        err.status = 409
+        throw err
+      }
+    }
+
+    const totalExistente = await prisma.pedido.count()
+    const sufijo = crypto.randomBytes(2).toString('hex').toUpperCase()
+    const codigo = `SM-${String(totalExistente + 1).padStart(4, '0')}-${sufijo}`
+
+    const platosIds = carrito.items.map((i) => i.platoId)
+    const platosInfo = await prisma.plato.findMany({
+      where: { id: { in: platosIds } },
+      select: { id: true, tiempoPrepMin: true }
+    })
+    const tiempoMap = new Map(platosInfo.map((p) => [p.id, p.tiempoPrepMin]))
+    const tiempoEstimado = carrito.items.reduce(
+      (max, it) => Math.max(max, tiempoMap.get(it.platoId) || 12),
+      10
+    )
+
+    const pedido = await prisma.pedido.create({
+      data: {
+        codigo,
+        mesaId: sesionCliente.mesaId,
+        sesionClienteId: sesionCliente.id,
+        promocionId: carrito.promocionAplicada?.id || null,
+        estadoPedido: 'PENDIENTE_PAGO',
+        estadoPago: 'PENDIENTE',
+        subtotal: carrito.subtotal,
+        descuento: carrito.descuento,
+        total: carrito.total,
+        tiempoEstimado,
+        observaciones: observaciones ? String(observaciones).trim().slice(0, 250) : null,
+        detalles: {
+          create: carrito.items.map((it) => ({
+            platoId: it.platoId,
+            nombrePlato: it.nombre,
+            cantidad: it.cantidad,
+            precioUnitario: it.precioUnitario,
+            subtotal: it.subtotal,
+            observaciones: it.observaciones || null
+          }))
+        }
+      },
+      include: INCLUDE_PEDIDO
+    })
+
+    return pedido
+  }
+
+  async confirmarPago({ pedidoId, metodo = 'SIMULADO', idempotencyKey, sourceId, email, sesionClienteId = null }) {
+    const key = idempotencyKey && String(idempotencyKey).trim()
+      ? String(idempotencyKey).trim()
+      : `pay-${pedidoId}-${crypto.randomUUID()}`
+
+    // Idempotencia: si esta clave ya fue procesada, devolver el resultado existente sin cobrar ni descontar stock de nuevo
+    const pagoPrevio = await prisma.pago.findUnique({
+      where: { idempotencyKey: key },
+      include: { pedido: { include: INCLUDE_PEDIDO } }
+    })
+    if (pagoPrevio) {
+      return {
+        pedido: pagoPrevio.pedido,
+        pago: pagoPrevio,
+        idempotente: true,
+        platosAgotados: []
+      }
+    }
+
+    const pedido = await prisma.pedido.findUnique({
+      where: { id: pedidoId },
+      include: { detalles: true, mesa: true }
+    })
+
+    if (!pedido) {
+      const err = new Error('Pedido no encontrado')
+      err.status = 404
+      throw err
+    }
+
+    if (sesionClienteId && pedido.sesionClienteId && pedido.sesionClienteId !== sesionClienteId) {
+      const err = new Error('No tienes permiso para pagar este pedido')
+      err.status = 403
+      throw err
+    }
+
+    if (pedido.estadoPedido !== 'PENDIENTE_PAGO') {
+      const err = new Error(`El pedido ya se encuentra en estado ${pedido.estadoPedido}`)
+      err.status = 409
+      throw err
+    }
+
+    const provider = getPaymentProvider()
+    const resultadoPago = await provider.procesarPago({
+      monto: Number(pedido.total),
+      moneda: 'PEN',
+      metodo,
+      sourceId,
+      email,
+      pedidoCodigo: pedido.codigo
+    })
+
+    const fechaHoy = getFechaLimaDate()
+    const platosAgotados = []
+
+    const txResult = await prisma.$transaction(async (tx) => {
+      // Re-verificar dentro de la transacción para concurrencia
+      const pedidoTx = await tx.pedido.findUnique({
+        where: { id: pedidoId },
+        include: { detalles: true }
+      })
+
+      if (!pedidoTx || pedidoTx.estadoPedido !== 'PENDIENTE_PAGO') {
+        const err = new Error('El pedido ya fue procesado anteriormente')
+        err.status = 409
+        throw err
+      }
+
+      const cartaHoy = await tx.cartaDelDia.findFirst({
+        where: { fecha: fechaHoy, estado: 'PUBLICADA' }
+      })
+
+      if (!cartaHoy) {
+        const err = new Error('No existe una carta publicada vigente para confirmar este pedido')
+        err.status = 400
+        throw err
+      }
+
+      // Descuento atómico de inventario por cada plato
+      for (const det of pedidoTx.detalles) {
+        const updatedCount = await tx.cartaPlato.updateMany({
+          where: {
+            cartaId: cartaHoy.id,
+            platoId: det.platoId,
+            agotado: false,
+            cantidadDisponible: { gte: det.cantidad }
+          },
+          data: {
+            cantidadDisponible: { decrement: det.cantidad },
+            cantidadVendida: { increment: det.cantidad }
+          }
+        })
+
+        if (updatedCount.count === 0) {
+          const err = new Error(`Stock insuficiente para ${det.nombrePlato}. Otro cliente adquirió las últimas unidades.`)
+          err.status = 409
+          throw err
+        }
+
+        const cpActual = await tx.cartaPlato.findUnique({
+          where: { cartaId_platoId: { cartaId: cartaHoy.id, platoId: det.platoId } }
+        })
+
+        if (cpActual && cpActual.cantidadDisponible <= 0) {
+          await tx.cartaPlato.update({
+            where: { id: cpActual.id },
+            data: { agotado: true, cantidadDisponible: 0 }
+          })
+          platosAgotados.push({ platoId: det.platoId, nombre: det.nombrePlato })
+        }
+      }
+
+      const ahora = new Date()
+      const pago = await tx.pago.create({
+        data: {
+          pedidoId: pedidoTx.id,
+          proveedor: resultadoPago.proveedor,
+          metodo: resultadoPago.metodo,
+          estado: resultadoPago.estado,
+          monto: round2(Number(pedidoTx.total)),
+          moneda: 'PEN',
+          referenciaExterna: resultadoPago.referenciaExterna,
+          comprobante: resultadoPago.comprobante,
+          idempotencyKey: key,
+          esSimulado: resultadoPago.esSimulado,
+          metadatosNoSensibles: resultadoPago.metadatosNoSensibles,
+          confirmadoEn: ahora
+        }
+      })
+
+      const pedidoConfirmado = await tx.pedido.update({
+        where: { id: pedidoTx.id },
+        data: {
+          estadoPedido: 'CONFIRMADO',
+          estadoPago: resultadoPago.estado,
+          confirmadoEn: ahora
+        },
+        include: INCLUDE_PEDIDO
+      })
+
+      await tx.mesa.update({
+        where: { id: pedidoTx.mesaId },
+        data: { estado: 'OCUPADA', llamandoMozo: false, motivoLlamado: null }
+      })
+
+      if (pedidoTx.sesionClienteId) {
+        await tx.carritoItem.deleteMany({
+          where: { sesionClienteId: pedidoTx.sesionClienteId }
+        })
+      }
+
+      await tx.notificacion.create({
+        data: {
+          rolDestino: 'CHEF',
+          mesaCodigo: pedidoConfirmado.mesa.codigo,
+          pedidoId: pedidoConfirmado.id,
+          tipo: 'PEDIDO_NUEVO',
+          titulo: `Nuevo pedido ${pedidoConfirmado.codigo}`,
+          mensaje: `${pedidoConfirmado.mesa.codigo} — ${pedidoConfirmado.detalles.length} plato(s)`
+        }
+      })
+
+      return { pedido: pedidoConfirmado, pago }
+    })
+
+    return {
+      pedido: txResult.pedido,
+      pago: txResult.pago,
+      idempotente: false,
+      platosAgotados
+    }
+  }
+
+  async actualizarEstado(pedidoId, nuevoEstado, usuario) {
+    const pedido = await prisma.pedido.findUnique({
+      where: { id: pedidoId },
+      include: { detalles: true, mesa: true }
+    })
+
+    if (!pedido) {
+      const err = new Error('Pedido no encontrado')
+      err.status = 404
+      throw err
+    }
+
+    const permitidos = TRANSICIONES_PEDIDO[pedido.estadoPedido] || []
+    if (!permitidos.includes(nuevoEstado)) {
+      const err = new Error(`Transición no permitida: ${pedido.estadoPedido} → ${nuevoEstado}`)
+      err.status = 400
+      throw err
+    }
+
+    const rolesPermitidos = ROLES_TRANSICION[nuevoEstado] || []
+    if (!usuario || !rolesPermitidos.includes(usuario.rol)) {
+      const err = new Error(`El rol ${usuario?.rol || 'desconocido'} no tiene permiso para pasar a ${nuevoEstado}`)
+      err.status = 403
+      throw err
+    }
+
+    const ahora = new Date()
+    const data = { estadoPedido: nuevoEstado }
+    if (nuevoEstado === 'EN_PREPARACION') data.iniciadoEn = ahora
+    if (nuevoEstado === 'LISTO') data.listoEn = ahora
+    if (nuevoEstado === 'ASIGNADO_A_MOZO') {
+      data.asignadoEn = ahora
+      data.mozoId = usuario.id
+    }
+    if (nuevoEstado === 'ENTREGADO') data.entregadoEn = ahora
+    if (nuevoEstado === 'CANCELADO') data.canceladoEn = ahora
+
+    const actualizado = await prisma.$transaction(async (tx) => {
+      const updated = await tx.pedido.update({
+        where: { id: pedidoId },
+        data,
+        include: INCLUDE_PEDIDO
+      })
+
+      // Si se cancela un pedido ya confirmado, restituir inventario de hoy
+      if (nuevoEstado === 'CANCELADO' && pedido.estadoPedido === 'CONFIRMADO') {
+        const fechaHoy = getFechaLimaDate()
+        const cartaHoy = await tx.cartaDelDia.findFirst({
+          where: { fecha: fechaHoy, estado: 'PUBLICADA' }
+        })
+        if (cartaHoy) {
+          for (const det of pedido.detalles) {
+            await tx.cartaPlato.updateMany({
+              where: { cartaId: cartaHoy.id, platoId: det.platoId },
+              data: {
+                cantidadDisponible: { increment: det.cantidad },
+                cantidadVendida: { decrement: det.cantidad },
+                agotado: false
+              }
+            })
+          }
+        }
+      }
+
+      if (nuevoEstado === 'LISTO') {
+        await tx.notificacion.create({
+          data: {
+            rolDestino: 'MOZO',
+            mesaCodigo: updated.mesa.codigo,
+            pedidoId: updated.id,
+            tipo: 'PEDIDO_LISTO',
+            titulo: `Pedido listo ${updated.codigo}`,
+            mensaje: `Recoger pedido para ${updated.mesa.codigo}`
+          }
+        })
+      }
+
+      if (nuevoEstado === 'ENTREGADO' || nuevoEstado === 'CANCELADO') {
+        const otrosActivos = await tx.pedido.count({
+          where: {
+            mesaId: updated.mesaId,
+            id: { not: updated.id },
+            estadoPedido: { in: ['CONFIRMADO', 'EN_PREPARACION', 'LISTO', 'ASIGNADO_A_MOZO'] }
+          }
+        })
+        if (otrosActivos === 0) {
+          await tx.mesa.update({
+            where: { id: updated.mesaId },
+            data: { estado: 'LIBRE', llamandoMozo: false, motivoLlamado: null }
+          })
+        }
+      }
+
+      return updated
+    })
+
+    return actualizado
+  }
+}
+
+module.exports = {
+  PedidoService,
+  TRANSICIONES_PEDIDO,
+  ROLES_TRANSICION
+}

@@ -1,123 +1,141 @@
-const PedidoService = require('../services/pedidoService')
+const { PedidoService } = require('../services/pedidoService')
+const { getPaymentStatusInfo } = require('../services/pagos')
+const CulqiPaymentProvider = require('../services/pagos/culqiProvider')
 
 const pedidoService = new PedidoService()
 
-exports.getAllPedidos = async (req, res) => {
+exports.listarPedidos = async (req, res) => {
   try {
-    const pedidos = await pedidoService.getAll()
+    const pedidos = await pedidoService.listarPedidos(req.query)
     res.status(200).json(pedidos)
-  } catch (error) {
-    res.status(500).json({ error: error.message })
+  } catch (err) {
+    res.status(500).json({ message: err.message })
   }
 }
 
-exports.getPedidosCocina = async (req, res) => {
+exports.listarCocina = async (_req, res) => {
   try {
-    const pedidos = await pedidoService.getActivosCocina()
+    const pedidos = await pedidoService.listarCocina()
     res.status(200).json(pedidos)
-  } catch (error) {
-    res.status(500).json({ error: error.message })
+  } catch (err) {
+    res.status(500).json({ message: err.message })
   }
 }
 
-exports.getPedidosMozo = async (req, res) => {
+exports.listarMozo = async (_req, res) => {
   try {
-    const pedidos = await pedidoService.getActivosMozo()
+    const pedidos = await pedidoService.listarMozo()
     res.status(200).json(pedidos)
-  } catch (error) {
-    res.status(500).json({ error: error.message })
+  } catch (err) {
+    res.status(500).json({ message: err.message })
   }
 }
 
-exports.getPedidoPorMesa = async (req, res) => {
+exports.listarMisPedidos = async (req, res) => {
   try {
-    const pedido = await pedidoService.getActivoPorMesa(req.params.codigo)
-    res.status(200).json(pedido)
-  } catch (error) {
-    res.status(500).json({ error: error.message })
+    const pedidos = await pedidoService.listarPedidosPorSesion(req.sesionCliente.id)
+    res.status(200).json(pedidos)
+  } catch (err) {
+    res.status(500).json({ message: err.message })
   }
 }
 
-exports.createPedido = async (req, res) => {
+exports.crearPedido = async (req, res) => {
   try {
-    const creadoPor = req.user ? (req.user.nombre || req.user.email) : `Mesa ${req.body.mesaCodigo}`
-    const { pedido, mesa, esAdicional } = await pedidoService.createPedido({
-      mesaCodigo: req.body.mesaCodigo,
-      items: req.body.items,
-      notasGenerales: req.body.notasGenerales,
-      creadoPor
+    const pedido = await pedidoService.crearPedidoDesdeCarrito(req.sesionCliente, req.body)
+    res.status(201).json({
+      message: 'Pedido creado. Confirma el pago para enviarlo a cocina.',
+      pedido,
+      pagoInfo: getPaymentStatusInfo()
+    })
+  } catch (err) {
+    res.status(err.status || 400).json({ message: err.message })
+  }
+}
+
+exports.confirmarPago = async (req, res) => {
+  try {
+    const { pedidoId, metodo, idempotencyKey, sourceId, email } = req.body
+    const sesionClienteId = req.sesionCliente ? req.sesionCliente.id : null
+
+    const { pedido, pago, idempotente, platosAgotados } = await pedidoService.confirmarPago({
+      pedidoId,
+      metodo,
+      idempotencyKey,
+      sourceId,
+      email,
+      sesionClienteId
     })
 
     const io = req.app.get('io')
-    if (io) {
-      io.to('role:cocinero').to('role:mozo').to('role:admin').emit('pedidoNuevo', {
-        pedido,
-        mesa,
-        esAdicional
-      })
-      io.to('role:mozo').to('role:admin').emit('mesaActualizada', mesa)
-      io.to(`mesa:${pedido.mesaCodigo}`).emit('pedidoActualizado', pedido)
-      io.to(`mesa:${pedido.mesaCodigo}`).emit('mesaActualizada', mesa)
+    if (io && !idempotente) {
+      io.to('role:CHEF').to('role:MOZO').to('role:ADMIN').emit('pedidoNuevo', { pedido })
+      io.to('role:MOZO').to('role:ADMIN').emit('mesaActualizada', pedido.mesa)
+      if (pedido.sesionClienteId) {
+        io.to(`sesion:${pedido.sesionClienteId}`).emit('pedidoActualizado', pedido)
+        io.to(`sesion:${pedido.sesionClienteId}`).emit('carritoActualizado', { items: [], cantidadTotal: 0, subtotal: 0, descuento: 0, total: 0 })
+      }
+      io.to(`mesa:${pedido.mesa.codigo}`).emit('pedidoActualizado', pedido)
+      io.to('public:carta').emit('cartaActualizada', { platosAgotados })
     }
 
-    res.status(201).json({
-      message: esAdicional ? 'Platos agregados y enviados a cocina' : 'Pedido enviado a cocina',
+    res.status(200).json({
+      message: pago.esSimulado
+        ? 'Pago SIMULADO confirmado (modo demostración). Tu pedido pasó a cocina.'
+        : 'Pago confirmado correctamente. Tu pedido pasó a cocina.',
       pedido,
-      mesa
+      pago,
+      idempotente,
+      platosAgotados
     })
-  } catch (error) {
-    res.status(400).json({ message: error.message })
+  } catch (err) {
+    res.status(err.status || 400).json({ message: err.message })
   }
 }
 
 exports.actualizarEstado = async (req, res) => {
   try {
-    const { estado } = req.body
-    const { pedido, mesa } = await pedidoService.actualizarEstado(req.params.id, estado)
+    const { estadoPedido } = req.body
+    const pedido = await pedidoService.actualizarEstado(req.params.id, estadoPedido, req.user)
 
     const io = req.app.get('io')
     if (io) {
-      io.to('role:cocinero').to('role:mozo').to('role:admin').emit('pedidoActualizado', pedido)
-      io.to(`mesa:${pedido.mesaCodigo}`).emit('pedidoActualizado', pedido)
-
-      if (pedido.estado === 'LISTO') {
-        io.to('role:mozo').to('role:admin').emit('pedidoListo', {
+      io.to('role:CHEF').to('role:MOZO').to('role:ADMIN').emit('pedidoActualizado', pedido)
+      io.to(`mesa:${pedido.mesa.codigo}`).emit('pedidoActualizado', pedido)
+      if (pedido.sesionClienteId) {
+        io.to(`sesion:${pedido.sesionClienteId}`).emit('pedidoActualizado', pedido)
+      }
+      if (pedido.estadoPedido === 'LISTO') {
+        io.to('role:MOZO').to('role:ADMIN').emit('pedidoListo', {
           pedido,
-          mensaje: `${pedido.mesaCodigo} listo para llevar (${pedido.codigo})`
+          mensaje: `${pedido.mesa.codigo} tiene pedido listo (${pedido.codigo})`
         })
       }
-
-      if (mesa) {
-        io.to('role:mozo').to('role:admin').emit('mesaActualizada', mesa)
-        io.to(`mesa:${pedido.mesaCodigo}`).emit('mesaActualizada', mesa)
-      }
-    }
-
-    res.status(200).json({ message: `Pedido actualizado a ${pedido.estado}`, pedido })
-  } catch (error) {
-    res.status(400).json({ message: error.message })
-  }
-}
-
-exports.pagarPedido = async (req, res) => {
-  try {
-    const metodoPago = req.body?.metodoPago || 'Tarjeta'
-    const { pedido, mesa } = await pedidoService.pagarPedido(req.params.id, metodoPago)
-
-    const io = req.app.get('io')
-    if (io) {
-      io.to('role:cocinero').to('role:mozo').to('role:admin').emit('pedidoPagado', { pedido, mesa })
-      io.to('role:mozo').to('role:admin').emit('mesaActualizada', mesa)
-      io.to(`mesa:${pedido.mesaCodigo}`).emit('pedidoActualizado', pedido)
-      io.to(`mesa:${pedido.mesaCodigo}`).emit('mesaActualizada', mesa)
+      io.to('role:MOZO').to('role:ADMIN').emit('mesaActualizada', pedido.mesa)
     }
 
     res.status(200).json({
-      message: 'Pago aprobado correctamente',
-      pedido,
-      mesa
+      message: `Pedido actualizado a ${pedido.estadoPedido}`,
+      pedido
     })
-  } catch (error) {
-    res.status(400).json({ message: error.message })
+  } catch (err) {
+    res.status(err.status || 400).json({ message: err.message })
+  }
+}
+
+exports.estadoProveedorPagos = async (_req, res) => {
+  res.status(200).json(getPaymentStatusInfo())
+}
+
+exports.webhookCulqi = async (req, res) => {
+  try {
+    const culqi = new CulqiPaymentProvider()
+    const firma = req.headers['x-culqi-signature']
+    if (culqi.isConfigured() && !culqi.verificarWebhookFirma(JSON.stringify(req.body), firma)) {
+      return res.status(401).json({ message: 'Firma de webhook inválida' })
+    }
+    res.status(200).json({ received: true })
+  } catch (err) {
+    res.status(400).json({ message: err.message })
   }
 }

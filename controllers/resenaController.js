@@ -2,32 +2,25 @@ const ResenaService = require('../services/resenaService')
 
 const resenaService = new ResenaService()
 
-exports.getResenas = async (req, res) => {
+exports.listarResenas = async (req, res) => {
   try {
-    const resumen = await resenaService.getResumen()
-    res.status(200).json(resumen)
-  } catch (error) {
-    res.status(500).json({ error: error.message })
+    const data = await resenaService.listarResenas({
+      calificacionMin: req.query.calificacionMin
+    })
+    res.status(200).json(data)
+  } catch (err) {
+    res.status(500).json({ message: err.message })
   }
 }
 
-exports.createResena = async (req, res) => {
+exports.crearResena = async (req, res) => {
   try {
-    const resena = await resenaService.create({
-      pedidoId: req.body.pedidoId,
-      mesaCodigo: req.body.mesaCodigo,
-      estrellas: req.body.estrellas,
-      comentario: req.body.comentario
+    const resena = await resenaService.crearResena({
+      ...req.body,
+      sesionClienteId: req.sesionCliente?.id || null
     })
-    const resumen = await resenaService.getResumen()
-
-    const io = req.app.get('io')
-    if (io) {
-      io.to('role:admin').emit('resenaNueva', { resena, resumen })
-    }
-
-    res.status(201).json({ message: '¡Gracias por tu calificación!', resena, resumen })
-  } catch (error) {
-    res.status(400).json({ message: error.message })
+    res.status(201).json({ message: '¡Gracias por calificar tu experiencia!', resena })
+  } catch (err) {
+    res.status(err.status || 400).json({ message: err.message })
   }
 }

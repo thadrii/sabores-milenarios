@@ -1,3 +1,9 @@
 node_modules/
-database/data.json
+client/node_modules/
+client/dist/
 .env
+.env.local
+.neon/
+*.log
+database/data.json
+.neon

@@ -1,8 +1,11 @@
 const express = require('express')
-const router = express.Router()
 const dashboardController = require('../controllers/dashboardController')
-const { verifyToken, requireAdmin } = require('../middlewares/verifyToken')
+const { verifyToken, requireAdmin } = require('../middlewares/auth')
 
-router.get('/', verifyToken, requireAdmin, dashboardController.getResumen)
+const router = express.Router()
+
+router.use(verifyToken, requireAdmin)
+router.get('/resumen', dashboardController.getResumen)
+router.get('/exportar-csv', dashboardController.exportarCSV)
 
 module.exports = router
