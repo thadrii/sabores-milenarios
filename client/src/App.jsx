@@ -21,7 +21,7 @@ export default function App() {
             <Route
               path="/cocina"
               element={
-                <ProtectedRoute roles={['CHEF', 'ADMIN']}>
+                <ProtectedRoute roles={['CHEF']}>
                   <CocinaPage />
                 </ProtectedRoute>
               }
@@ -29,7 +29,7 @@ export default function App() {
             <Route
               path="/mozo"
               element={
-                <ProtectedRoute roles={['MOZO', 'ADMIN']}>
+                <ProtectedRoute roles={['MOZO']}>
                   <MozoPage />
                 </ProtectedRoute>
               }

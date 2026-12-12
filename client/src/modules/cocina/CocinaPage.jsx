@@ -114,6 +114,18 @@ export default function CocinaPage() {
         </div>
       )}
 
+      {/* Barra operativa KDS */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-4 text-[#FAF6F0]/75">
+          <span>Nuevos: <strong className="text-sky-300 tabular-nums">{nuevos.length}</strong></span>
+          <span>En fuego: <strong className="text-orange-300 tabular-nums">{enPrep.length}</strong></span>
+          <span>Listos: <strong className="text-emerald-300 tabular-nums">{listos.length}</strong></span>
+        </div>
+        <span className="text-[#C89B3C] font-semibold tabular-nums">
+          Hora Lima: {formatHoraLima(new Date().toISOString())}
+        </span>
+      </div>
+
       <main className="max-w-7xl mx-auto p-4 sm:p-6 grid lg:grid-cols-3 gap-5">
         {columnas.map((col) => (
           <section key={col.titulo} className="bg-[#281E17] rounded-2xl border border-white/10 p-4 flex flex-col gap-3 min-h-[75vh]">

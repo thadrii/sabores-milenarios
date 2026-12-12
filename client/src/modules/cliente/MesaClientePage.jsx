@@ -2,7 +2,8 @@ import { useEffect, useState, useCallback, useMemo } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import {
   ShoppingBag, Sparkles, BellRing, Search, Clock, Star, Plus, Minus, Trash2,
-  CheckCircle2, CreditCard, X, Utensils, AlertTriangle, MessageSquareHeart
+  CheckCircle2, CreditCard, X, Utensils, AlertTriangle, MessageSquareHeart,
+  ChevronLeft, ChevronRight
 } from 'lucide-react'
 import { apiFetch, getMesaSesionToken, setMesaSesionToken } from '../../services/api'
 import { formatPEN, formatHoraLima } from '../../utils/formato'
@@ -41,6 +42,7 @@ export default function MesaClientePage() {
   const [carritoAbierto, setCarritoAbierto] = useState(false)
   const [asistenteAbierto, setAsistenteAbierto] = useState(false)
   const [tabVista, setTabVista] = useState('carta')
+  const [slideIdx, setSlideIdx] = useState(0)
 
   const [codigoPromo, setCodigoPromo] = useState('')
   const [obsPedido, setObsPedido] = useState('')
@@ -149,9 +151,17 @@ export default function MesaClientePage() {
     })
   }, [carta, categoriaActiva, soloRapidos, busqueda])
 
-  const platoDelDia = useMemo(() => {
-    return carta?.platos?.find((cp) => cp.esPlatoDelDia) || null
+  const platosCarrusel = useMemo(() => {
+    const lista = (carta?.platos || []).filter((cp) => !cp.agotado && cp.cantidadDisponible > 0)
+    const ordenados = [...lista].sort((a, b) => {
+      if (a.esPlatoDelDia !== b.esPlatoDelDia) return a.esPlatoDelDia ? -1 : 1
+      if (a.plato.recomendadoChef !== b.plato.recomendadoChef) return a.plato.recomendadoChef ? -1 : 1
+      return 0
+    })
+    return ordenados.slice(0, 4)
   }, [carta])
+
+  const platoCarruselActivo = platosCarrusel[slideIdx % Math.max(1, platosCarrusel.length)] || null
 
   const carritoPorPlato = useMemo(() => {
     const map = new Map()
@@ -388,39 +398,96 @@ export default function MesaClientePage() {
       <main className="max-w-4xl mx-auto px-4 pt-5 space-y-6">
         {tabVista === 'carta' ? (
           <>
-            {/* Banner inmersivo El plato de hoy */}
-            {platoDelDia && (
-              <section className="relative rounded-3xl overflow-hidden shadow-lg bg-[#1A1411] text-white">
-                <div className="aspect-[16/9] sm:aspect-[21/9] relative">
-                  <img
-                    src={platoDelDia.plato.imagenUrl}
-                    alt={platoDelDia.plato.nombre}
-                    className="w-full h-full object-cover opacity-80"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-r from-[#1A1411] via-[#1A1411]/75 to-transparent" />
-                  <div className="absolute inset-0 p-5 sm:p-8 flex flex-col justify-between max-w-xl">
-                    <span className="self-start px-3 py-1 rounded-full bg-[#C89B3C] text-[#1A1411] text-[11px] font-bold inline-flex items-center gap-1">
-                      <Star className="w-3 h-3 fill-current" /> El plato de hoy
-                    </span>
-                    <div className="space-y-2">
-                      <h2 className="font-display text-2xl sm:text-3xl font-bold leading-tight">
-                        {platoDelDia.plato.nombre}
-                      </h2>
-                      <p className="text-xs sm:text-sm text-white/80 line-clamp-2">{platoDelDia.plato.descripcion}</p>
-                      <div className="flex items-center gap-4 pt-1">
-                        <span className="font-display text-xl font-bold text-[#C89B3C] tabular-nums">
-                          {formatPEN(platoDelDia.precioDia)}
-                        </span>
-                        <button
-                          disabled={platoDelDia.agotado}
-                          onClick={() => agregarAlCarrito(platoDelDia.platoId, 1)}
-                          className="px-4 py-2 rounded-full bg-[#B84A27] text-white text-xs font-bold hover:bg-[#96381A] disabled:opacity-40"
-                        >
-                          {platoDelDia.agotado ? 'Agotado' : '+ Agregar ahora'}
-                        </button>
-                      </div>
+            {/* Carrusel Split de Principales Platos del Día (imagen limpia al lado) */}
+            {platoCarruselActivo && (
+              <section className="bg-white rounded-3xl overflow-hidden border border-[#1A1411]/10 shadow-sm grid sm:grid-cols-12 items-stretch">
+                <div className="sm:col-span-6 p-5 sm:p-7 flex flex-col justify-between gap-4 order-2 sm:order-1">
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-[0.16em] text-[#B84A27]">
+                        <Star className="w-3.5 h-3.5 fill-current" />
+                        {platoCarruselActivo.esPlatoDelDia ? 'El plato de hoy' : 'Destacado del día'}
+                      </span>
+                      <span className="text-[11px] font-semibold text-[#1A1411]/55">
+                        {(slideIdx % platosCarrusel.length) + 1} / {platosCarrusel.length}
+                      </span>
                     </div>
+
+                    <h2 className="font-display text-2xl sm:text-3xl font-bold leading-tight text-[#1A1411]">
+                      {platoCarruselActivo.plato.nombre}
+                    </h2>
+
+                    <p className="text-xs sm:text-sm text-[#1A1411]/70 line-clamp-3 leading-relaxed">
+                      {platoCarruselActivo.plato.descripcion}
+                    </p>
                   </div>
+
+                  <div className="space-y-4 pt-2 border-t border-[#1A1411]/10">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <span className="font-display text-2xl font-bold text-[#B84A27] tabular-nums block leading-none">
+                          {formatPEN(platoCarruselActivo.precioDia)}
+                        </span>
+                        <span className="text-[11px] text-[#1A1411]/55 inline-flex items-center gap-1 mt-1">
+                          <Clock className="w-3 h-3" /> {platoCarruselActivo.plato.tiempoPrepMin} min • {platoCarruselActivo.cantidadDisponible} disp.
+                        </span>
+                      </div>
+
+                      <button
+                        disabled={platoCarruselActivo.agotado}
+                        onClick={() => agregarAlCarrito(platoCarruselActivo.platoId, 1)}
+                        className="px-4 py-2.5 rounded-full bg-[#B84A27] text-white text-xs font-bold hover:bg-[#96381A] disabled:opacity-40 transition-colors"
+                      >
+                        + Agregar
+                      </button>
+                    </div>
+
+                    {platosCarrusel.length > 1 && (
+                      <div className="flex items-center justify-between">
+                        <div className="flex gap-1.5">
+                          {platosCarrusel.map((cp, idx) => (
+                            <button
+                              key={cp.id}
+                              type="button"
+                              onClick={() => setSlideIdx(idx)}
+                              aria-label={`Ver plato ${idx + 1}`}
+                              className={`h-1.5 rounded-full transition-all ${
+                                idx === (slideIdx % platosCarrusel.length)
+                                  ? 'w-6 bg-[#B84A27]'
+                                  : 'w-2 bg-[#1A1411]/20 hover:bg-[#1A1411]/40'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                        <div className="flex gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setSlideIdx((i) => (i - 1 + platosCarrusel.length) % platosCarrusel.length)}
+                            className="w-8 h-8 rounded-full border border-[#1A1411]/15 flex items-center justify-center hover:bg-[#FAF6F0]"
+                            aria-label="Plato anterior"
+                          >
+                            <ChevronLeft className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSlideIdx((i) => (i + 1) % platosCarrusel.length)}
+                            className="w-8 h-8 rounded-full border border-[#1A1411]/15 flex items-center justify-center hover:bg-[#FAF6F0]"
+                            aria-label="Siguiente plato"
+                          >
+                            <ChevronRight className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="sm:col-span-6 aspect-[4/3] sm:aspect-auto bg-[#EFE7DA] order-1 sm:order-2">
+                  <img
+                    src={platoCarruselActivo.plato.imagenUrl}
+                    alt={platoCarruselActivo.plato.nombre}
+                    className="w-full h-full object-cover"
+                  />
                 </div>
               </section>
             )}

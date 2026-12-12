@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate, useLocation } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { UtensilsCrossed, Lock, Mail, ArrowLeft, ArrowRight, LogOut } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 
@@ -17,14 +17,8 @@ export default function LoginPage() {
   const [cargando, setCargando] = useState(false)
   const { usuario, login, logout } = useAuth()
   const navigate = useNavigate()
-  const location = useLocation()
 
   const redirectByRol = (rol) => {
-    const destino = location.state?.from
-    if (destino && typeof destino === 'string' && destino !== '/login') {
-      navigate(destino, { replace: true })
-      return
-    }
     navigate(rutaPorRol(rol), { replace: true })
   }
 
