@@ -1,11 +1,12 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import {
   LayoutDashboard, BookOpen, UtensilsCrossed, ClipboardList, Tag, Users, Star,
-  BarChart3, Download, Sparkles, LogOut, Plus, Menu, X, QrCode
+  BarChart3, Download, Sparkles, LogOut, Plus, Menu, X, QrCode, Pencil, Trash2,
+  Search, Eye, Minus, Printer, ChevronRight
 } from 'lucide-react'
 import {
-  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, LineChart, Line
+  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, AreaChart, Area
 } from 'recharts'
 import { apiFetch } from '../../services/api'
 import { useAuth } from '../../context/AuthContext'
@@ -15,17 +16,60 @@ import { EstadoPedidoBadge, EstadoPagoBadge } from '../../components/EstadoBadge
 import { MesaQRCard } from '../../components/MesaQRModal'
 import AsistenteDrawer from '../asistente/AsistenteDrawer'
 
-const TABS = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'carta', label: 'Carta del Día', icon: BookOpen },
-  { id: 'platos', label: 'Gestión de Platos', icon: UtensilsCrossed },
-  { id: 'mesas', label: 'Mesas y QR', icon: QrCode },
-  { id: 'pedidos', label: 'Pedidos', icon: ClipboardList },
-  { id: 'promociones', label: 'Promociones', icon: Tag },
-  { id: 'usuarios', label: 'Personal y Usuarios', icon: Users },
-  { id: 'resenas', label: 'Reseñas', icon: Star },
-  { id: 'reportes', label: 'Reportes y CSV', icon: BarChart3 }
+const NAV_GROUPS = [
+  {
+    group: 'OPERACIÓN',
+    items: [
+      { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+      { id: 'pedidos', label: 'Pedidos', icon: ClipboardList },
+      { id: 'mesas', label: 'Mesas y QR', icon: QrCode }
+    ]
+  },
+  {
+    group: 'CATÁLOGO',
+    items: [
+      { id: 'carta', label: 'Carta del Día', icon: BookOpen },
+      { id: 'platos', label: 'Gestión de Platos', icon: UtensilsCrossed },
+      { id: 'promociones', label: 'Promociones', icon: Tag }
+    ]
+  },
+  {
+    group: 'EQUIPO Y ANÁLISIS',
+    items: [
+      { id: 'usuarios', label: 'Personal y Roles', icon: Users },
+      { id: 'resenas', label: 'Reseñas', icon: Star },
+      { id: 'reportes', label: 'Reportes y CSV', icon: BarChart3 }
+    ]
+  }
 ]
+
+const FOTOS_PLATOS = [
+  { label: 'Ceviche Clásico', url: '/images/platos/ceviche-clasico.jpg' },
+  { label: 'Lomo Saltado', url: '/images/platos/lomo-saltado.jpg' },
+  { label: 'Ají de Gallina', url: '/images/platos/aji-de-gallina.jpg' },
+  { label: 'Arroz con Pollo', url: '/images/platos/arroz-con-pollo.jpg' },
+  { label: 'Causa Limeña', url: '/images/platos/causa-limena.jpg' },
+  { label: 'Anticuchos', url: '/images/platos/anticuchos.jpg' },
+  { label: 'Tequeños', url: '/images/platos/tequenos.jpg' },
+  { label: 'Chicha Morada', url: '/images/platos/chicha-morada.jpg' },
+  { label: 'Inca Kola', url: '/images/platos/inca-kola.jpg' },
+  { label: 'Maracuyá Sour', url: '/images/platos/maracuya-sour.jpg' },
+  { label: 'Suspiro a la Limeña', url: '/images/platos/suspiro-limena.jpg' },
+  { label: 'Combinado Limeño', url: '/images/platos/mazamorra-combinado.jpg' }
+]
+
+const PLATO_VACIO = {
+  nombre: '',
+  descripcion: '',
+  precioBase: '',
+  imagenUrl: '/images/platos/ceviche-clasico.jpg',
+  categoriaId: '',
+  tiempoPrepMin: 12,
+  ingredientes: '',
+  alergenos: '',
+  recomendadoChef: false,
+  activo: true
+}
 
 export default function AdminPage() {
   const { token, usuario, logout } = useAuth()
@@ -42,19 +86,25 @@ export default function AdminPage() {
   const [platos, setPlatos] = useState([])
   const [categorias, setCategorias] = useState([])
   const [pedidos, setPedidos] = useState([])
-  const [filtroEstadoPedido, setFiltroEstadoPedido] = useState('')
   const [promociones, setPromociones] = useState([])
   const [usuarios, setUsuarios] = useState([])
   const [mesas, setMesas] = useState([])
   const [resenasData, setResenasData] = useState({ total: 0, promedioGeneral: 0, resenas: [] })
 
-  // Formularios
+  // Filtros y Modales
+  const [busquedaPlatos, setBusquedaPlatos] = useState('')
+  const [filtroCatPlato, setFiltroCatPlato] = useState('')
+  const [platoModalOpen, setPlatoModalOpen] = useState(false)
+  const [platoEditId, setPlatoEditId] = useState(null)
+  const [platoForm, setPlatoForm] = useState(PLATO_VACIO)
+
+  const [busquedaPedidos, setBusquedaPedidos] = useState('')
+  const [filtroEstadoPedido, setFiltroEstadoPedido] = useState('')
+  const [filtroEstadoPago, setFiltroEstadoPago] = useState('')
+  const [pedidoDetalle, setPedidoDetalle] = useState(null)
+
   const [nuevaCarta, setNuevaCarta] = useState({ fecha: '', titulo: '', estado: 'BORRADOR' })
   const [platoCartaForm, setPlatoCartaForm] = useState({ platoId: '', precioDia: '', cantidadDisponible: 20, esPlatoDelDia: false })
-  const [nuevoPlato, setNuevoPlato] = useState({
-    nombre: '', descripcion: '', precioBase: '', imagenUrl: '', categoriaId: '', tiempoPrepMin: 12,
-    ingredientes: '', alergenos: '', recomendadoChef: false
-  })
   const [nuevaPromo, setNuevaPromo] = useState({
     codigo: '', nombre: '', descripcion: '', tipo: 'PORCENTAJE', valor: 10, montoMinimo: 30,
     fechaInicio: new Date().toISOString().slice(0, 10),
@@ -85,9 +135,6 @@ export default function AdminPage() {
       if (cData.length > 0 && !cartaSelId) setCartaSelId(cData[0].id)
       setPlatos(pData)
       setCategorias(catData)
-      if (catData.length > 0 && !nuevoPlato.categoriaId) {
-        setNuevoPlato((prev) => ({ ...prev, categoriaId: catData[0].id }))
-      }
       setPedidos(pedData)
       setPromociones(prData)
       setUsuarios(uData)
@@ -96,7 +143,7 @@ export default function AdminPage() {
     } catch (err) {
       notificar(err.message)
     }
-  }, [periodo, cartaSelId, nuevoPlato.categoriaId])
+  }, [periodo, cartaSelId])
 
   useEffect(() => {
     cargarTodo()
@@ -111,7 +158,9 @@ export default function AdminPage() {
   })
 
   const cartaActiva = cartas.find((c) => c.id === cartaSelId) || cartas[0] || null
+  const tabInfo = NAV_GROUPS.flatMap((g) => g.items).find((t) => t.id === tab)
 
+  // --- Handlers Carta del Día ---
   const crearCarta = async (e) => {
     e.preventDefault()
     try {
@@ -144,24 +193,26 @@ export default function AdminPage() {
         method: 'PUT',
         body: JSON.stringify(platoCartaForm)
       })
-      notificar('Plato actualizado en la carta')
+      notificar('Plato agregado/actualizado en la carta')
+      setPlatoCartaForm({ platoId: '', precioDia: '', cantidadDisponible: 20, esPlatoDelDia: false })
       cargarTodo()
     } catch (err) {
       notificar(err.message)
     }
   }
 
-  const toggleAgotadoCarta = async (cp) => {
+  const actualizarItemCarta = async (cp, patch) => {
     if (!cartaActiva) return
     try {
       await apiFetch(`/api/cartas/${cartaActiva.id}/platos`, {
         method: 'PUT',
         body: JSON.stringify({
           platoId: cp.platoId,
-          precioDia: Number(cp.precioDia),
-          cantidadDisponible: cp.agotado ? Math.max(10, cp.cantidadDisponible) : 0,
-          agotado: !cp.agotado,
-          esPlatoDelDia: cp.esPlatoDelDia
+          precioDia: patch.precioDia !== undefined ? Number(patch.precioDia) : Number(cp.precioDia),
+          cantidadDisponible:
+            patch.cantidadDisponible !== undefined ? Math.max(0, Number(patch.cantidadDisponible)) : cp.cantidadDisponible,
+          agotado: patch.agotado !== undefined ? patch.agotado : cp.agotado,
+          esPlatoDelDia: patch.esPlatoDelDia !== undefined ? patch.esPlatoDelDia : cp.esPlatoDelDia
         })
       })
       cargarTodo()
@@ -170,36 +221,102 @@ export default function AdminPage() {
     }
   }
 
-  const crearPlato = async (e) => {
+  const quitarPlatoDeCarta = async (platoId) => {
+    if (!cartaActiva) return
+    try {
+      await apiFetch(`/api/cartas/${cartaActiva.id}/platos/${platoId}`, { method: 'DELETE' })
+      notificar('Plato retirado de la carta')
+      cargarTodo()
+    } catch (err) {
+      notificar(err.message)
+    }
+  }
+
+  // --- Handlers Platos CRUD ---
+  const abrirModalCrearPlato = () => {
+    setPlatoEditId(null)
+    setPlatoForm({ ...PLATO_VACIO, categoriaId: categorias[0]?.id || '' })
+    setPlatoModalOpen(true)
+  }
+
+  const abrirModalEditarPlato = (p) => {
+    setPlatoEditId(p.id)
+    setPlatoForm({
+      nombre: p.nombre,
+      descripcion: p.descripcion,
+      precioBase: String(Number(p.precioBase)),
+      imagenUrl: p.imagenUrl,
+      categoriaId: p.categoriaId,
+      tiempoPrepMin: p.tiempoPrepMin,
+      ingredientes: (p.ingredientes || []).join(', '),
+      alergenos: (p.alergenos || []).join(', '),
+      recomendadoChef: Boolean(p.recomendadoChef),
+      activo: Boolean(p.activo)
+    })
+    setPlatoModalOpen(true)
+  }
+
+  const guardarPlato = async (e) => {
     e.preventDefault()
     try {
-      await apiFetch('/api/platos', {
-        method: 'POST',
-        body: JSON.stringify({
-          ...nuevoPlato,
-          precioBase: Number(nuevoPlato.precioBase),
-          tiempoPrepMin: Number(nuevoPlato.tiempoPrepMin),
-          ingredientes: nuevoPlato.ingredientes.split(',').map((s) => s.trim()).filter(Boolean),
-          alergenos: nuevoPlato.alergenos.split(',').map((s) => s.trim()).filter(Boolean)
-        })
-      })
-      notificar('Plato creado en el catálogo')
-      setNuevoPlato({
-        nombre: '', descripcion: '', precioBase: '', imagenUrl: '',
-        categoriaId: categorias[0]?.id || '', tiempoPrepMin: 12,
-        ingredientes: '', alergenos: '', recomendadoChef: false
-      })
+      const payload = {
+        nombre: platoForm.nombre,
+        descripcion: platoForm.descripcion,
+        precioBase: Number(platoForm.precioBase),
+        imagenUrl: platoForm.imagenUrl,
+        categoriaId: platoForm.categoriaId,
+        tiempoPrepMin: Number(platoForm.tiempoPrepMin),
+        ingredientes: platoForm.ingredientes.split(',').map((s) => s.trim()).filter(Boolean),
+        alergenos: platoForm.alergenos.split(',').map((s) => s.trim()).filter(Boolean),
+        recomendadoChef: Boolean(platoForm.recomendadoChef),
+        activo: Boolean(platoForm.activo)
+      }
+      if (platoEditId) {
+        await apiFetch(`/api/platos/${platoEditId}`, { method: 'PUT', body: JSON.stringify(payload) })
+        notificar('Plato actualizado correctamente')
+      } else {
+        await apiFetch('/api/platos', { method: 'POST', body: JSON.stringify(payload) })
+        notificar('Plato creado en el catálogo')
+      }
+      setPlatoModalOpen(false)
       cargarTodo()
     } catch (err) {
       notificar(err.message)
     }
   }
 
+  const eliminarODesactivarPlato = async (p) => {
+    try {
+      await apiFetch(`/api/platos/${p.id}`, { method: 'DELETE' })
+      notificar(`Plato "${p.nombre}" desactivado/eliminado`)
+      cargarTodo()
+    } catch (err) {
+      notificar(err.message)
+    }
+  }
+
+  // --- Handlers Pedidos ---
+  const cambiarEstadoPedidoAdmin = async (pedidoId, estadoPedido) => {
+    try {
+      const res = await apiFetch(`/api/pedidos/${pedidoId}/estado`, {
+        method: 'PATCH',
+        body: JSON.stringify({ estadoPedido })
+      })
+      if (res?.pedido) setPedidoDetalle(res.pedido)
+      notificar(`Pedido actualizado a ${estadoPedido}`)
+      cargarTodo()
+    } catch (err) {
+      notificar(err.message)
+    }
+  }
+
+  // --- Handlers Promociones / Usuarios / CSV ---
   const crearPromo = async (e) => {
     e.preventDefault()
     try {
       await apiFetch('/api/promociones', { method: 'POST', body: JSON.stringify(nuevaPromo) })
       notificar('Promoción creada')
+      setNuevaPromo({ ...nuevaPromo, codigo: '', nombre: '', descripcion: '' })
       cargarTodo()
     } catch (err) {
       notificar(err.message)
@@ -209,6 +326,16 @@ export default function AdminPage() {
   const togglePromo = async (p) => {
     try {
       await apiFetch(`/api/promociones/${p.id}`, { method: 'PATCH', body: JSON.stringify({ activa: !p.activa }) })
+      cargarTodo()
+    } catch (err) {
+      notificar(err.message)
+    }
+  }
+
+  const eliminarPromo = async (id) => {
+    try {
+      await apiFetch(`/api/promociones/${id}`, { method: 'DELETE' })
+      notificar('Promoción eliminada')
       cargarTodo()
     } catch (err) {
       notificar(err.message)
@@ -227,9 +354,10 @@ export default function AdminPage() {
     }
   }
 
-  const toggleUsuario = async (u) => {
+  const actualizarUsuario = async (u, patch) => {
     try {
-      await apiFetch(`/api/usuarios/${u.id}`, { method: 'PATCH', body: JSON.stringify({ activo: !u.activo }) })
+      await apiFetch(`/api/usuarios/${u.id}`, { method: 'PATCH', body: JSON.stringify(patch) })
+      notificar('Usuario actualizado')
       cargarTodo()
     } catch (err) {
       notificar(err.message)
@@ -253,91 +381,128 @@ export default function AdminPage() {
     }
   }
 
-  const pedidosFiltrados = filtroEstadoPedido
-    ? pedidos.filter((p) => p.estadoPedido === filtroEstadoPedido)
-    : pedidos
+  const platosFiltrados = useMemo(() => {
+    return platos.filter((p) => {
+      if (filtroCatPlato && p.categoriaId !== filtroCatPlato) return false
+      if (busquedaPlatos.trim()) {
+        const q = busquedaPlatos.toLowerCase()
+        if (!`${p.nombre} ${p.descripcion}`.toLowerCase().includes(q)) return false
+      }
+      return true
+    })
+  }, [platos, filtroCatPlato, busquedaPlatos])
+
+  const pedidosFiltrados = useMemo(() => {
+    return pedidos.filter((p) => {
+      if (filtroEstadoPedido && p.estadoPedido !== filtroEstadoPedido) return false
+      if (filtroEstadoPago && p.estadoPago !== filtroEstadoPago) return false
+      if (busquedaPedidos.trim()) {
+        const q = busquedaPedidos.toLowerCase()
+        if (!`${p.codigo} ${p.mesa?.codigo || ''}`.toLowerCase().includes(q)) return false
+      }
+      return true
+    })
+  }, [pedidos, filtroEstadoPedido, filtroEstadoPago, busquedaPedidos])
 
   return (
-    <div className="min-h-screen bg-[#FAF6F0] text-[#241B15] flex">
-      {/* Sidebar Desktop + Mobile */}
+    <div className="min-h-screen bg-[#F7F4EE] text-[#1A1411] flex">
+      {/* Sidebar estilo BoardUI */}
       <aside
-        className={`fixed lg:static inset-y-0 left-0 z-40 w-64 bg-[#241B15] text-[#FAF6F0] flex flex-col transition-transform lg:translate-x-0 ${
+        className={`fixed lg:static inset-y-0 left-0 z-40 w-64 bg-[#17120F] text-[#FAF6F0] flex flex-col border-r border-white/10 transition-transform lg:translate-x-0 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="h-16 px-5 flex items-center justify-between border-b border-white/10">
-          <div>
-            <span className="font-display font-bold text-lg block leading-none">Sabores Milenarios</span>
-            <span className="text-[11px] text-[#C89B3C]">Administración</span>
+        <div className="h-14 px-5 flex items-center justify-between border-b border-white/10">
+          <div className="flex items-center gap-2.5">
+            <div className="w-7 h-7 rounded-lg bg-[#B84A27] flex items-center justify-center text-white">
+              <UtensilsCrossed className="w-3.5 h-3.5" />
+            </div>
+            <span className="font-display font-bold text-base tracking-tight">Sabores Milenarios</span>
           </div>
-          <button onClick={() => setSidebarOpen(false)} className="lg:hidden">
+          <button onClick={() => setSidebarOpen(false)} className="lg:hidden text-white/70">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-          {TABS.map((t) => {
-            const Icon = t.icon
-            const activo = tab === t.id
-            return (
-              <button
-                key={t.id}
-                onClick={() => {
-                  setTab(t.id)
-                  setSidebarOpen(false)
-                }}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                  activo ? 'bg-[#B84A27] text-white' : 'text-[#FAF6F0]/75 hover:bg-white/10'
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{t.label}</span>
-              </button>
-            )
-          })}
+        <nav className="flex-1 p-3 space-y-5 overflow-y-auto">
+          {NAV_GROUPS.map((grp) => (
+            <div key={grp.group} className="space-y-1">
+              <p className="px-3 text-[10px] font-bold tracking-[0.16em] text-white/40 uppercase">
+                {grp.group}
+              </p>
+              {grp.items.map((t) => {
+                const Icon = t.icon
+                const activo = tab === t.id
+                return (
+                  <button
+                    key={t.id}
+                    onClick={() => {
+                      setTab(t.id)
+                      setSidebarOpen(false)
+                    }}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium transition-colors ${
+                      activo
+                        ? 'bg-[#B84A27] text-white'
+                        : 'text-[#FAF6F0]/70 hover:bg-white/8 hover:text-white'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span>{t.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+          ))}
         </nav>
 
-        <div className="p-4 border-t border-white/10 space-y-2 text-xs">
-          <p className="font-semibold truncate">{usuario?.nombre}</p>
+        <div className="p-3.5 border-t border-white/10 space-y-2.5 text-xs">
+          <div className="px-2">
+            <p className="font-semibold text-white truncate">{usuario?.nombre}</p>
+            <p className="text-[11px] text-white/50 truncate">{usuario?.email}</p>
+          </div>
           <div className="flex gap-2">
-            <Link to="/" className="flex-1 py-1.5 text-center rounded-lg bg-white/10 hover:bg-white/15">
-              Inicio
+            <Link to="/" className="flex-1 py-1.5 text-center rounded-lg bg-white/10 hover:bg-white/15 font-medium">
+              Ver sitio
             </Link>
-            <button onClick={logout} className="px-3 py-1.5 rounded-lg bg-rose-600/80 hover:bg-rose-600">
+            <button onClick={logout} className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-rose-600/80" title="Cerrar sesión">
               <LogOut className="w-4 h-4" />
             </button>
           </div>
         </div>
       </aside>
 
-      {/* Main */}
+      {/* Main workspace */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 bg-white border-b border-[#241B15]/10 px-4 sm:px-6 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 rounded-lg bg-[#FAF6F0]">
+        <header className="h-14 bg-white border-b border-[#1A1411]/10 px-4 sm:px-6 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-1.5 rounded-lg hover:bg-[#FAF6F0]">
               <Menu className="w-5 h-5" />
             </button>
-            <h1 className="font-display font-bold text-xl">
-              {TABS.find((t) => t.id === tab)?.label}
-            </h1>
+            <div className="flex items-center gap-1.5 text-xs text-[#1A1411]/50">
+              <span className="hidden sm:inline">Administración</span>
+              <ChevronRight className="w-3.5 h-3.5 hidden sm:inline" />
+              <h1 className="font-display font-bold text-base sm:text-lg text-[#1A1411] truncate">
+                {tabInfo?.label}
+              </h1>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <select
               value={periodo}
               onChange={(e) => setPeriodo(e.target.value)}
-              className="px-3 py-1.5 rounded-xl bg-[#FAF6F0] border border-[#241B15]/15 text-xs font-semibold"
+              className="px-3 py-1.5 rounded-lg bg-[#F7F4EE] border border-[#1A1411]/12 text-xs font-semibold"
             >
               <option value="hoy">Hoy</option>
               <option value="7d">Últimos 7 días</option>
               <option value="30d">Últimos 30 días</option>
-              <option value="todo">Todo</option>
+              <option value="todo">Histórico</option>
             </select>
             <button
               onClick={() => setAsistenteAbierto(true)}
-              className="px-3 py-1.5 rounded-xl bg-[#3E5641] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+              className="px-3 py-1.5 rounded-lg bg-[#1A1411] text-white text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#B84A27] transition-colors"
             >
-              <Sparkles className="w-4 h-4" />
+              <Sparkles className="w-3.5 h-3.5 text-[#C89B3C]" />
               <span className="hidden sm:inline">Asistente IA</span>
             </button>
           </div>
@@ -350,95 +515,161 @@ export default function AdminPage() {
         )}
 
         <main className="p-4 sm:p-6 space-y-6 max-w-7xl w-full mx-auto">
+          {/* ================= DASHBOARD ================= */}
           {tab === 'dashboard' && resumen && (
             <>
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 {[
-                  { label: 'Ingresos', val: formatPEN(resumen.kpis.ingresosTotales) },
-                  { label: 'Pedidos recibidos', val: resumen.kpis.pedidosRecibidos },
-                  { label: 'Platos vendidos', val: resumen.kpis.platosVendidos },
-                  { label: 'Calificación promedio', val: `${resumen.kpis.calificacionPromedio} / 5 ★` },
-                  { label: 'Pedidos pendientes', val: resumen.kpis.pedidosPendientes },
-                  { label: 'Pedidos entregados', val: resumen.kpis.pedidosEntregados },
-                  { label: 'Mesas ocupadas', val: `${resumen.kpis.mesasOcupadas} / ${resumen.kpis.totalMesas}` }
+                  {
+                    label: 'Ingresos del periodo',
+                    val: formatPEN(resumen.kpis.ingresosTotales),
+                    sub: `${resumen.kpis.pedidosEntregados} entregados`
+                  },
+                  {
+                    label: 'Pedidos recibidos',
+                    val: resumen.kpis.pedidosRecibidos,
+                    sub: `${resumen.kpis.pedidosPendientes} en curso ahora`
+                  },
+                  {
+                    label: 'Platos vendidos',
+                    val: resumen.kpis.platosVendidos,
+                    sub: `Mesas ocupadas: ${resumen.kpis.mesasOcupadas}/${resumen.kpis.totalMesas}`
+                  },
+                  {
+                    label: 'Calificación promedio',
+                    val: `${resumen.kpis.calificacionPromedio || '—'} / 5`,
+                    sub: `${resenasData.total} reseña(s) registradas`
+                  }
                 ].map((kpi) => (
-                  <div key={kpi.label} className="bg-white p-4 rounded-2xl border border-[#241B15]/10 shadow-xs">
-                    <p className="text-xs text-[#241B15]/60 font-medium">{kpi.label}</p>
-                    <p className="font-display font-bold text-2xl mt-1 text-[#241B15] tabular-nums">{kpi.val}</p>
+                  <div key={kpi.label} className="bg-white p-4 sm:p-5 rounded-xl border border-[#1A1411]/10">
+                    <p className="text-xs font-medium text-[#1A1411]/55">{kpi.label}</p>
+                    <p className="font-display font-bold text-2xl sm:text-3xl mt-1.5 text-[#1A1411] tabular-nums">
+                      {kpi.val}
+                    </p>
+                    <p className="text-[11px] text-[#1A1411]/55 mt-1">{kpi.sub}</p>
                   </div>
                 ))}
               </div>
 
-              <div className="grid lg:grid-cols-2 gap-6">
-                <div className="bg-white p-5 rounded-2xl border border-[#241B15]/10 h-80 flex flex-col">
-                  <h3 className="font-display font-bold text-base mb-3">Platos más vendidos</h3>
-                  <div className="flex-1">
+              <div className="grid lg:grid-cols-12 gap-5">
+                <div className="lg:col-span-7 bg-white p-5 rounded-xl border border-[#1A1411]/10 h-80 flex flex-col">
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="font-display font-bold text-base">Platos más vendidos</h3>
+                    <span className="text-[11px] text-[#1A1411]/50">Unidades</span>
+                  </div>
+                  <div className="flex-1 min-h-0">
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={resumen.topPlatos}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#eee" />
-                        <XAxis dataKey="nombre" tick={{ fontSize: 11 }} />
-                        <YAxis tick={{ fontSize: 11 }} />
-                        <Tooltip />
-                        <Bar dataKey="cantidad" fill="#B84A27" radius={[6, 6, 0, 0]} />
+                      <BarChart data={resumen.topPlatos} layout="vertical" margin={{ left: 10, right: 20 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#eee" horizontal={false} />
+                        <XAxis type="number" tick={{ fontSize: 11 }} allowDecimals={false} />
+                        <YAxis type="category" dataKey="nombre" width={135} tick={{ fontSize: 11 }} />
+                        <Tooltip formatter={(v) => [`${v} uds.`, 'Vendidos']} />
+                        <Bar dataKey="cantidad" fill="#B84A27" radius={[0, 6, 6, 0]} barSize={20} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
                 </div>
 
-                <div className="bg-white p-5 rounded-2xl border border-[#241B15]/10 h-80 flex flex-col">
-                  <h3 className="font-display font-bold text-base mb-3">Evolución de ingresos (S/)</h3>
-                  <div className="flex-1">
+                <div className="lg:col-span-5 bg-white p-5 rounded-xl border border-[#1A1411]/10 h-80 flex flex-col">
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="font-display font-bold text-base">Evolución de ingresos</h3>
+                    <span className="text-[11px] text-[#1A1411]/50">PEN (S/)</span>
+                  </div>
+                  <div className="flex-1 min-h-0">
                     <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={resumen.ventasPorFecha}>
+                      <AreaChart data={resumen.ventasPorFecha}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#eee" />
                         <XAxis dataKey="fecha" tick={{ fontSize: 11 }} />
                         <YAxis tick={{ fontSize: 11 }} />
-                        <Tooltip />
-                        <Line type="monotone" dataKey="ingresos" stroke="#3E5641" strokeWidth={2.5} />
-                      </LineChart>
+                        <Tooltip formatter={(v) => [formatPEN(v), 'Ingresos']} />
+                        <Area type="monotone" dataKey="ingresos" stroke="#3E5641" fill="#3E5641" fillOpacity={0.14} strokeWidth={2} />
+                      </AreaChart>
                     </ResponsiveContainer>
                   </div>
+                </div>
+              </div>
+
+              {/* Últimos pedidos */}
+              <div className="bg-white rounded-xl border border-[#1A1411]/10 overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-[#1A1411]/10 flex items-center justify-between">
+                  <h3 className="font-display font-bold text-base">Actividad reciente de pedidos</h3>
+                  <button onClick={() => setTab('pedidos')} className="text-xs font-semibold text-[#B84A27] hover:underline">
+                    Ver todos →
+                  </button>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead className="bg-[#FAF6F0] text-[#1A1411]/60">
+                      <tr className="text-left">
+                        <th className="py-2.5 px-4">Código</th>
+                        <th className="py-2.5 px-4">Mesa</th>
+                        <th className="py-2.5 px-4">Hora</th>
+                        <th className="py-2.5 px-4">Pedido</th>
+                        <th className="py-2.5 px-4">Pago</th>
+                        <th className="py-2.5 px-4 text-right">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {resumen.ultimosPedidos.slice(0, 6).map((p) => (
+                        <tr
+                          key={p.id}
+                          onClick={() => setPedidoDetalle(p)}
+                          className="border-t border-[#1A1411]/6 hover:bg-[#FAF6F0]/70 cursor-pointer"
+                        >
+                          <td className="py-2.5 px-4 font-bold">{p.codigo}</td>
+                          <td className="py-2.5 px-4">{p.mesa?.codigo}</td>
+                          <td className="py-2.5 px-4 tabular-nums">{formatHoraLima(p.fechaCreacion)}</td>
+                          <td className="py-2.5 px-4"><EstadoPedidoBadge estado={p.estadoPedido} /></td>
+                          <td className="py-2.5 px-4"><EstadoPagoBadge estado={p.estadoPago} /></td>
+                          <td className="py-2.5 px-4 text-right font-bold tabular-nums">{formatPEN(p.total)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               </div>
             </>
           )}
 
+          {/* ================= CARTA DEL DÍA (COMPLETA) ================= */}
           {tab === 'carta' && (
-            <div className="space-y-6">
-              <form onSubmit={crearCarta} className="bg-white p-4 rounded-2xl border border-[#241B15]/10 flex flex-wrap gap-3 items-end">
+            <div className="space-y-5">
+              <form onSubmit={crearCarta} className="bg-white p-4 rounded-xl border border-[#1A1411]/10 flex flex-wrap gap-3 items-end">
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Fecha</label>
+                  <label className="block text-[11px] font-semibold text-[#1A1411]/65 mb-1">Fecha</label>
                   <input
                     type="date"
                     required
                     value={nuevaCarta.fecha}
                     onChange={(e) => setNuevaCarta({ ...nuevaCarta, fecha: e.target.value })}
-                    className="px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#241B15]/15 text-xs"
+                    className="px-3 py-2 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15 text-xs"
                   />
                 </div>
                 <div className="flex-1 min-w-[200px]">
-                  <label className="block text-xs font-semibold mb-1">Título de la carta</label>
+                  <label className="block text-[11px] font-semibold text-[#1A1411]/65 mb-1">Título de la carta</label>
                   <input
                     type="text"
                     required
-                    placeholder="Ej: Carta Especial Fin de Semana"
+                    placeholder="Ej: Carta Especial de Fin de Semana"
                     value={nuevaCarta.titulo}
                     onChange={(e) => setNuevaCarta({ ...nuevaCarta, titulo: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#241B15]/15 text-xs"
+                    className="w-full px-3 py-2 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15 text-xs"
                   />
                 </div>
-                <button type="submit" className="px-4 py-2 rounded-xl bg-[#B84A27] text-white text-xs font-semibold inline-flex items-center gap-1">
-                  <Plus className="w-4 h-4" /> Crear carta
+                <button type="submit" className="px-4 py-2 rounded-lg bg-[#B84A27] text-white text-xs font-semibold inline-flex items-center gap-1.5">
+                  <Plus className="w-4 h-4" /> Programar nueva carta
                 </button>
               </form>
 
-              <div className="flex gap-2 overflow-x-auto">
+              <div className="flex gap-2 overflow-x-auto pb-1">
                 {cartas.map((c) => (
                   <button
                     key={c.id}
                     onClick={() => setCartaSelId(c.id)}
-                    className={`px-4 py-2 rounded-xl text-xs font-semibold border shrink-0 ${
-                      cartaActiva?.id === c.id ? 'bg-[#241B15] text-white border-[#241B15]' : 'bg-white border-[#241B15]/15'
+                    className={`px-3.5 py-2 rounded-lg text-xs font-semibold border shrink-0 ${
+                      cartaActiva?.id === c.id
+                        ? 'bg-[#1A1411] text-white border-[#1A1411]'
+                        : 'bg-white border-[#1A1411]/12 text-[#1A1411]/75'
                     }`}
                   >
                     {formatFechaLima(c.fecha)} • {c.estado}
@@ -447,23 +678,28 @@ export default function AdminPage() {
               </div>
 
               {cartaActiva && (
-                <div className="bg-white p-5 rounded-2xl border border-[#241B15]/10 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="bg-white rounded-xl border border-[#1A1411]/10 overflow-hidden">
+                  <div className="p-5 border-b border-[#1A1411]/10 flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h3 className="font-display font-bold text-lg">{cartaActiva.titulo}</h3>
-                      <p className="text-xs text-[#241B15]/60">Estado actual: <strong>{cartaActiva.estado}</strong></p>
+                      <p className="text-xs text-[#1A1411]/60">
+                        {cartaActiva.platos.length} platos asignados • Estado: <strong>{cartaActiva.estado}</strong>
+                      </p>
                     </div>
                     <button
                       onClick={() => toggleEstadoCarta(cartaActiva)}
-                      className={`px-4 py-2 rounded-xl text-xs font-bold ${
-                        cartaActiva.estado === 'PUBLICADA' ? 'bg-amber-100 text-amber-900' : 'bg-[#3E5641] text-white'
+                      className={`px-4 py-2 rounded-lg text-xs font-bold ${
+                        cartaActiva.estado === 'PUBLICADA'
+                          ? 'bg-amber-100 text-amber-900 hover:bg-amber-200'
+                          : 'bg-[#3E5641] text-white hover:bg-[#314534]'
                       }`}
                     >
                       {cartaActiva.estado === 'PUBLICADA' ? 'Pasar a Borrador' : 'Publicar Carta'}
                     </button>
                   </div>
 
-                  <form onSubmit={agregarPlatoACarta} className="grid sm:grid-cols-5 gap-2 p-3 rounded-xl bg-[#FAF6F0] border border-[#241B15]/10">
+                  {/* Agregar plato a la carta */}
+                  <form onSubmit={agregarPlatoACarta} className="p-4 bg-[#FAF6F0] border-b border-[#1A1411]/10 grid sm:grid-cols-6 gap-2.5 items-center">
                     <select
                       required
                       value={platoCartaForm.platoId}
@@ -475,61 +711,145 @@ export default function AdminPage() {
                           precioDia: p ? Number(p.precioBase) : ''
                         })
                       }}
-                      className="sm:col-span-2 px-3 py-2 rounded-lg bg-white border border-[#241B15]/15 text-xs"
+                      className="sm:col-span-2 px-3 py-2 rounded-lg bg-white border border-[#1A1411]/15 text-xs"
                     >
-                      <option value="">Seleccionar plato...</option>
-                      {platos.map((p) => (
+                      <option value="">Agregar plato a esta carta...</option>
+                      {platos.filter((p) => p.activo).map((p) => (
                         <option key={p.id} value={p.id}>{p.nombre}</option>
                       ))}
                     </select>
                     <input
                       type="number"
                       step="0.5"
+                      min="1"
                       required
                       placeholder="Precio S/"
                       value={platoCartaForm.precioDia}
                       onChange={(e) => setPlatoCartaForm({ ...platoCartaForm, precioDia: e.target.value })}
-                      className="px-3 py-2 rounded-lg bg-white border border-[#241B15]/15 text-xs"
+                      className="px-3 py-2 rounded-lg bg-white border border-[#1A1411]/15 text-xs"
                     />
                     <input
                       type="number"
+                      min="0"
                       required
-                      placeholder="Stock"
+                      placeholder="Stock inicial"
                       value={platoCartaForm.cantidadDisponible}
                       onChange={(e) => setPlatoCartaForm({ ...platoCartaForm, cantidadDisponible: e.target.value })}
-                      className="px-3 py-2 rounded-lg bg-white border border-[#241B15]/15 text-xs"
+                      className="px-3 py-2 rounded-lg bg-white border border-[#1A1411]/15 text-xs"
                     />
+                    <label className="flex items-center gap-1.5 text-xs font-medium px-2">
+                      <input
+                        type="checkbox"
+                        checked={platoCartaForm.esPlatoDelDia}
+                        onChange={(e) => setPlatoCartaForm({ ...platoCartaForm, esPlatoDelDia: e.target.checked })}
+                      />
+                      Plato del día
+                    </label>
                     <button type="submit" className="px-3 py-2 rounded-lg bg-[#B84A27] text-white text-xs font-semibold">
-                      Guardar en carta
+                      + Asignar
                     </button>
                   </form>
 
+                  {/* Tabla de control de stock y precios */}
                   <div className="overflow-x-auto">
                     <table className="w-full text-xs">
-                      <thead>
-                        <tr className="border-b border-[#241B15]/10 text-left text-[#241B15]/60">
-                          <th className="py-2">Plato</th>
-                          <th className="py-2">Precio</th>
-                          <th className="py-2">Disponible</th>
-                          <th className="py-2">Vendidos</th>
-                          <th className="py-2">Estado</th>
+                      <thead className="bg-[#FAF6F0]/70 text-[#1A1411]/60">
+                        <tr className="text-left">
+                          <th className="py-2.5 px-4">Plato</th>
+                          <th className="py-2.5 px-3">Precio del día (S/)</th>
+                          <th className="py-2.5 px-3">Stock disponible</th>
+                          <th className="py-2.5 px-3">Vendidos</th>
+                          <th className="py-2.5 px-3">Destacado</th>
+                          <th className="py-2.5 px-3">Estado</th>
+                          <th className="py-2.5 px-4 text-right">Quitar</th>
                         </tr>
                       </thead>
                       <tbody>
                         {cartaActiva.platos.map((cp) => (
-                          <tr key={cp.id} className="border-b border-[#241B15]/5">
-                            <td className="py-2.5 font-semibold">{cp.plato.nombre}</td>
-                            <td className="py-2.5 tabular-nums">{formatPEN(cp.precioDia)}</td>
-                            <td className="py-2.5 tabular-nums">{cp.cantidadDisponible}</td>
-                            <td className="py-2.5 tabular-nums">{cp.cantidadVendida}</td>
-                            <td className="py-2.5">
+                          <tr key={cp.id} className="border-t border-[#1A1411]/6 hover:bg-[#FAF6F0]/40">
+                            <td className="py-2.5 px-4">
+                              <div className="flex items-center gap-2.5">
+                                <img src={cp.plato.imagenUrl} alt={cp.plato.nombre} className="w-9 h-9 rounded-lg object-cover shrink-0" />
+                                <div>
+                                  <p className="font-semibold text-[#1A1411]">{cp.plato.nombre}</p>
+                                  <p className="text-[10px] text-[#1A1411]/55">{cp.plato.categoria?.nombre}</p>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <input
+                                type="number"
+                                step="0.5"
+                                min="1"
+                                defaultValue={Number(cp.precioDia).toFixed(2)}
+                                onBlur={(e) => {
+                                  const val = Number(e.target.value)
+                                  if (val > 0 && val !== Number(cp.precioDia)) {
+                                    actualizarItemCarta(cp, { precioDia: val })
+                                  }
+                                }}
+                                className="w-20 px-2 py-1 rounded-md border border-[#1A1411]/15 bg-[#FAF6F0] font-semibold tabular-nums"
+                              />
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => actualizarItemCarta(cp, {
+                                    cantidadDisponible: Math.max(0, cp.cantidadDisponible - 1),
+                                    agotado: cp.cantidadDisponible - 1 <= 0
+                                  })}
+                                  className="w-6 h-6 rounded border border-[#1A1411]/15 bg-white flex items-center justify-center hover:bg-[#FAF6F0]"
+                                >
+                                  <Minus className="w-3 h-3" />
+                                </button>
+                                <span className="w-8 text-center font-bold tabular-nums">{cp.cantidadDisponible}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => actualizarItemCarta(cp, {
+                                    cantidadDisponible: cp.cantidadDisponible + 1,
+                                    agotado: false
+                                  })}
+                                  className="w-6 h-6 rounded border border-[#1A1411]/15 bg-white flex items-center justify-center hover:bg-[#FAF6F0]"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                </button>
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3 tabular-nums font-medium">{cp.cantidadVendida}</td>
+                            <td className="py-2.5 px-3">
                               <button
-                                onClick={() => toggleAgotadoCarta(cp)}
-                                className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                                type="button"
+                                onClick={() => actualizarItemCarta(cp, { esPlatoDelDia: !cp.esPlatoDelDia })}
+                                className={`px-2 py-1 rounded text-[11px] font-semibold ${
+                                  cp.esPlatoDelDia ? 'bg-[#C89B3C] text-[#1A1411]' : 'bg-[#FAF6F0] text-[#1A1411]/55 hover:text-[#1A1411]'
+                                }`}
+                              >
+                                ★ {cp.esPlatoDelDia ? 'Plato hoy' : 'Destacar'}
+                              </button>
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <button
+                                type="button"
+                                onClick={() => actualizarItemCarta(cp, {
+                                  agotado: !cp.agotado,
+                                  cantidadDisponible: cp.agotado ? Math.max(10, cp.cantidadDisponible) : 0
+                                })}
+                                className={`px-2.5 py-1 rounded text-[11px] font-bold ${
                                   cp.agotado ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'
                                 }`}
                               >
                                 {cp.agotado ? 'Agotado' : 'Disponible'}
+                              </button>
+                            </td>
+                            <td className="py-2.5 px-4 text-right">
+                              <button
+                                type="button"
+                                onClick={() => quitarPlatoDeCarta(cp.platoId)}
+                                className="p-1.5 rounded hover:bg-rose-50 text-rose-600"
+                                title="Quitar de la carta"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             </td>
                           </tr>
@@ -542,98 +862,112 @@ export default function AdminPage() {
             </div>
           )}
 
+          {/* ================= GESTIÓN DE PLATOS (CRUD COMPLETO) ================= */}
           {tab === 'platos' && (
-            <div className="space-y-6">
-              <form onSubmit={crearPlato} className="bg-white p-5 rounded-2xl border border-[#241B15]/10 grid sm:grid-cols-3 gap-3">
-                <input
-                  required
-                  placeholder="Nombre del plato"
-                  value={nuevoPlato.nombre}
-                  onChange={(e) => setNuevoPlato({ ...nuevoPlato, nombre: e.target.value })}
-                  className="px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#241B15]/15 text-xs"
-                />
-                <select
-                  value={nuevoPlato.categoriaId}
-                  onChange={(e) => setNuevoPlato({ ...nuevoPlato, categoriaId: e.target.value })}
-                  className="px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#241B15]/15 text-xs"
-                >
-                  {categorias.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
-                </select>
-                <input
-                  required
-                  type="number"
-                  step="0.5"
-                  placeholder="Precio base (S/)"
-                  value={nuevoPlato.precioBase}
-                  onChange={(e) => setNuevoPlato({ ...nuevoPlato, precioBase: e.target.value })}
-                  className="px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#241B15]/15 text-xs"
-                />
-                <input
-                  required
-                  type="url"
-                  placeholder="URL de fotografía HTTPS"
-                  value={nuevoPlato.imagenUrl}
-                  onChange={(e) => setNuevoPlato({ ...nuevoPlato, imagenUrl: e.target.value })}
-                  className="sm:col-span-2 px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#241B15]/15 text-xs"
-                />
-                <input
-                  type="number"
-                  placeholder="Minutos prep."
-                  value={nuevoPlato.tiempoPrepMin}
-                  onChange={(e) => setNuevoPlato({ ...nuevoPlato, tiempoPrepMin: e.target.value })}
-                  className="px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#241B15]/15 text-xs"
-                />
-                <input
-                  required
-                  placeholder="Descripción"
-                  value={nuevoPlato.descripcion}
-                  onChange={(e) => setNuevoPlato({ ...nuevoPlato, descripcion: e.target.value })}
-                  className="sm:col-span-3 px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#241B15]/15 text-xs"
-                />
-                <input
-                  placeholder="Ingredientes (separados por coma)"
-                  value={nuevoPlato.ingredientes}
-                  onChange={(e) => setNuevoPlato({ ...nuevoPlato, ingredientes: e.target.value })}
-                  className="sm:col-span-2 px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#241B15]/15 text-xs"
-                />
-                <button type="submit" className="px-4 py-2 rounded-xl bg-[#B84A27] text-white text-xs font-semibold">
-                  + Crear Plato
-                </button>
-              </form>
-
-              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {platos.map((p) => (
-                  <div key={p.id} className="bg-white rounded-2xl overflow-hidden border border-[#241B15]/10 flex flex-col">
-                    <img src={p.imagenUrl} alt={p.nombre} className="h-36 w-full object-cover" />
-                    <div className="p-4 flex-1 flex flex-col justify-between">
-                      <div>
-                        <div className="flex justify-between font-bold text-sm">
-                          <span>{p.nombre}</span>
-                          <span className="text-[#B84A27]">{formatPEN(p.precioBase)}</span>
-                        </div>
-                        <p className="text-xs text-[#241B15]/65 mt-1">{p.categoria?.nombre} • {p.tiempoPrepMin} min</p>
-                      </div>
-                    </div>
+            <div className="space-y-4">
+              <div className="bg-white p-4 rounded-xl border border-[#1A1411]/10 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2 flex-1">
+                  <div className="relative flex-1 min-w-[200px] max-w-xs">
+                    <Search className="w-3.5 h-3.5 text-[#1A1411]/40 absolute left-3 top-2.5" />
+                    <input
+                      type="text"
+                      value={busquedaPlatos}
+                      onChange={(e) => setBusquedaPlatos(e.target.value)}
+                      placeholder="Buscar plato..."
+                      className="w-full pl-8 pr-3 py-2 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15 text-xs"
+                    />
                   </div>
-                ))}
+                  <select
+                    value={filtroCatPlato}
+                    onChange={(e) => setFiltroCatPlato(e.target.value)}
+                    className="px-3 py-2 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15 text-xs"
+                  >
+                    <option value="">Todas las categorías</option>
+                    {categorias.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+                  </select>
+                </div>
+
+                <button
+                  onClick={abrirModalCrearPlato}
+                  className="px-4 py-2 rounded-lg bg-[#B84A27] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Plus className="w-4 h-4" /> Nuevo Plato
+                </button>
+              </div>
+
+              <div className="bg-white rounded-xl border border-[#1A1411]/10 overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead className="bg-[#FAF6F0] text-[#1A1411]/60">
+                      <tr className="text-left">
+                        <th className="py-2.5 px-4">Plato</th>
+                        <th className="py-2.5 px-3">Categoría</th>
+                        <th className="py-2.5 px-3">Precio Base</th>
+                        <th className="py-2.5 px-3">Prep.</th>
+                        <th className="py-2.5 px-3">Estado</th>
+                        <th className="py-2.5 px-4 text-right">Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {platosFiltrados.map((p) => (
+                        <tr key={p.id} className="border-t border-[#1A1411]/6 hover:bg-[#FAF6F0]/40">
+                          <td className="py-2.5 px-4">
+                            <div className="flex items-center gap-3">
+                              <img src={p.imagenUrl} alt={p.nombre} className="w-11 h-11 rounded-lg object-cover shrink-0" />
+                              <div className="min-w-0 max-w-xs">
+                                <p className="font-semibold text-[#1A1411] truncate">{p.nombre}</p>
+                                <p className="text-[11px] text-[#1A1411]/55 truncate">{p.descripcion}</p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3">{p.categoria?.nombre}</td>
+                          <td className="py-2.5 px-3 font-bold text-[#B84A27] tabular-nums">{formatPEN(p.precioBase)}</td>
+                          <td className="py-2.5 px-3 tabular-nums">{p.tiempoPrepMin} min</td>
+                          <td className="py-2.5 px-3">
+                            <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${p.activo ? 'bg-emerald-100 text-emerald-800' : 'bg-stone-200 text-stone-600'}`}>
+                              {p.activo ? 'Activo' : 'Inactivo'}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-4 text-right space-x-1">
+                            <button
+                              onClick={() => abrirModalEditarPlato(p)}
+                              className="p-1.5 rounded-lg hover:bg-[#FAF6F0] text-[#1A1411]"
+                              title="Editar plato"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => eliminarODesactivarPlato(p)}
+                              className="p-1.5 rounded-lg hover:bg-rose-50 text-rose-600"
+                              title="Eliminar o desactivar"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           )}
 
+          {/* ================= MESAS Y QR ================= */}
           {tab === 'mesas' && (
             <div className="space-y-4">
-              <div className="bg-white p-4 rounded-2xl border border-[#241B15]/10 flex flex-wrap items-center justify-between gap-3">
+              <div className="bg-white p-4 rounded-xl border border-[#1A1411]/10 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h3 className="font-display font-bold text-lg">Códigos QR del Salón</h3>
-                  <p className="text-xs text-[#241B15]/60">
-                    Cada código QR enlaza directamente a la carta de su mesa. Imprime o abre cualquier mesa para probar.
+                  <h3 className="font-display font-bold text-base">Códigos QR del Salón</h3>
+                  <p className="text-xs text-[#1A1411]/60">
+                    Escanea cualquier código QR para abrir la carta digital de esa mesa.
                   </p>
                 </div>
                 <button
                   onClick={() => window.print()}
-                  className="px-4 py-2 rounded-xl bg-[#241B15] text-white text-xs font-semibold"
+                  className="px-4 py-2 rounded-lg bg-[#1A1411] text-white text-xs font-semibold inline-flex items-center gap-1.5"
                 >
-                  Imprimir página de QR
+                  <Printer className="w-3.5 h-3.5" /> Imprimir QR
                 </button>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
@@ -644,44 +978,79 @@ export default function AdminPage() {
             </div>
           )}
 
+          {/* ================= PEDIDOS ================= */}
           {tab === 'pedidos' && (
-            <div className="bg-white p-5 rounded-2xl border border-[#241B15]/10 space-y-4">
-              <div className="flex flex-wrap gap-2 items-center justify-between">
-                <h3 className="font-display font-bold text-base">Historial completo de pedidos</h3>
-                <select
-                  value={filtroEstadoPedido}
-                  onChange={(e) => setFiltroEstadoPedido(e.target.value)}
-                  className="px-3 py-1.5 rounded-xl bg-[#FAF6F0] border border-[#241B15]/15 text-xs"
-                >
-                  <option value="">Todos los estados</option>
-                  <option value="CONFIRMADO">Confirmado</option>
-                  <option value="EN_PREPARACION">En preparación</option>
-                  <option value="LISTO">Listo</option>
-                  <option value="ENTREGADO">Entregado</option>
-                  <option value="CANCELADO">Cancelado</option>
-                </select>
+            <div className="bg-white rounded-xl border border-[#1A1411]/10 overflow-hidden">
+              <div className="p-4 border-b border-[#1A1411]/10 flex flex-wrap gap-2.5 items-center justify-between">
+                <div className="relative flex-1 min-w-[200px] max-w-xs">
+                  <Search className="w-3.5 h-3.5 text-[#1A1411]/40 absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    value={busquedaPedidos}
+                    onChange={(e) => setBusquedaPedidos(e.target.value)}
+                    placeholder="Buscar código o mesa..."
+                    className="w-full pl-8 pr-3 py-2 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15 text-xs"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <select
+                    value={filtroEstadoPedido}
+                    onChange={(e) => setFiltroEstadoPedido(e.target.value)}
+                    className="px-3 py-2 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15 text-xs"
+                  >
+                    <option value="">Todos los estados</option>
+                    <option value="PENDIENTE_PAGO">Pendiente pago</option>
+                    <option value="CONFIRMADO">Confirmado</option>
+                    <option value="EN_PREPARACION">En preparación</option>
+                    <option value="LISTO">Listo</option>
+                    <option value="ASIGNADO_A_MOZO">En camino</option>
+                    <option value="ENTREGADO">Entregado</option>
+                    <option value="CANCELADO">Cancelado</option>
+                  </select>
+                  <select
+                    value={filtroEstadoPago}
+                    onChange={(e) => setFiltroEstadoPago(e.target.value)}
+                    className="px-3 py-2 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15 text-xs"
+                  >
+                    <option value="">Todos los pagos</option>
+                    <option value="APROBADO">Aprobado</option>
+                    <option value="SIMULADO">Simulado</option>
+                    <option value="PENDIENTE">Pendiente</option>
+                  </select>
+                </div>
               </div>
+
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b border-[#241B15]/10 text-left text-[#241B15]/60">
-                      <th className="py-2">Código</th>
-                      <th className="py-2">Mesa</th>
-                      <th className="py-2">Hora</th>
-                      <th className="py-2">Estado Pedido</th>
-                      <th className="py-2">Estado Pago</th>
-                      <th className="py-2">Total</th>
+                  <thead className="bg-[#FAF6F0] text-[#1A1411]/60">
+                    <tr className="text-left">
+                      <th className="py-2.5 px-4">Código</th>
+                      <th className="py-2.5 px-3">Mesa</th>
+                      <th className="py-2.5 px-3">Fecha / Hora</th>
+                      <th className="py-2.5 px-3">Estado</th>
+                      <th className="py-2.5 px-3">Pago</th>
+                      <th className="py-2.5 px-3 text-right">Total</th>
+                      <th className="py-2.5 px-4 text-right">Detalle</th>
                     </tr>
                   </thead>
                   <tbody>
                     {pedidosFiltrados.map((p) => (
-                      <tr key={p.id} className="border-b border-[#241B15]/5">
-                        <td className="py-2.5 font-bold">{p.codigo}</td>
-                        <td className="py-2.5">{p.mesa?.codigo}</td>
-                        <td className="py-2.5">{formatHoraLima(p.fechaCreacion)}</td>
-                        <td className="py-2.5"><EstadoPedidoBadge estado={p.estadoPedido} /></td>
-                        <td className="py-2.5"><EstadoPagoBadge estado={p.estadoPago} /></td>
-                        <td className="py-2.5 font-bold tabular-nums">{formatPEN(p.total)}</td>
+                      <tr key={p.id} className="border-t border-[#1A1411]/6 hover:bg-[#FAF6F0]/40">
+                        <td className="py-2.5 px-4 font-bold">{p.codigo}</td>
+                        <td className="py-2.5 px-3">{p.mesa?.codigo}</td>
+                        <td className="py-2.5 px-3 tabular-nums">{formatHoraLima(p.fechaCreacion)}</td>
+                        <td className="py-2.5 px-3"><EstadoPedidoBadge estado={p.estadoPedido} /></td>
+                        <td className="py-2.5 px-3"><EstadoPagoBadge estado={p.estadoPago} /></td>
+                        <td className="py-2.5 px-3 text-right font-bold tabular-nums">{formatPEN(p.total)}</td>
+                        <td className="py-2.5 px-4 text-right">
+                          <button
+                            onClick={() => setPedidoDetalle(p)}
+                            className="p-1.5 rounded-lg hover:bg-[#FAF6F0] text-[#B84A27]"
+                            title="Ver detalle"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -690,74 +1059,92 @@ export default function AdminPage() {
             </div>
           )}
 
+          {/* ================= PROMOCIONES ================= */}
           {tab === 'promociones' && (
             <div className="space-y-4">
-              <form onSubmit={crearPromo} className="bg-white p-4 rounded-2xl border border-[#241B15]/10 grid sm:grid-cols-4 gap-3">
-                <input required placeholder="Código (ej: VERANO15)" value={nuevaPromo.codigo} onChange={(e) => setNuevaPromo({ ...nuevaPromo, codigo: e.target.value })} className="px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#241B15]/15 text-xs uppercase" />
-                <input required placeholder="Nombre" value={nuevaPromo.nombre} onChange={(e) => setNuevaPromo({ ...nuevaPromo, nombre: e.target.value })} className="px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#241B15]/15 text-xs" />
-                <select value={nuevaPromo.tipo} onChange={(e) => setNuevaPromo({ ...nuevaPromo, tipo: e.target.value })} className="px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#241B15]/15 text-xs">
+              <form onSubmit={crearPromo} className="bg-white p-4 rounded-xl border border-[#1A1411]/10 grid sm:grid-cols-4 gap-3">
+                <input required placeholder="Código (ej: VERANO15)" value={nuevaPromo.codigo} onChange={(e) => setNuevaPromo({ ...nuevaPromo, codigo: e.target.value })} className="px-3 py-2 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15 text-xs uppercase" />
+                <input required placeholder="Nombre" value={nuevaPromo.nombre} onChange={(e) => setNuevaPromo({ ...nuevaPromo, nombre: e.target.value })} className="px-3 py-2 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15 text-xs" />
+                <select value={nuevaPromo.tipo} onChange={(e) => setNuevaPromo({ ...nuevaPromo, tipo: e.target.value })} className="px-3 py-2 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15 text-xs">
                   <option value="PORCENTAJE">Porcentaje (%)</option>
                   <option value="MONTO_FIJO">Monto fijo (S/)</option>
                 </select>
-                <input required type="number" placeholder="Valor" value={nuevaPromo.valor} onChange={(e) => setNuevaPromo({ ...nuevaPromo, valor: e.target.value })} className="px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#241B15]/15 text-xs" />
-                <input required placeholder="Descripción" value={nuevaPromo.descripcion} onChange={(e) => setNuevaPromo({ ...nuevaPromo, descripcion: e.target.value })} className="sm:col-span-3 px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#241B15]/15 text-xs" />
-                <button type="submit" className="px-4 py-2 rounded-xl bg-[#B84A27] text-white text-xs font-semibold">Crear promoción</button>
+                <input required type="number" placeholder="Valor" value={nuevaPromo.valor} onChange={(e) => setNuevaPromo({ ...nuevaPromo, valor: e.target.value })} className="px-3 py-2 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15 text-xs" />
+                <input required placeholder="Descripción" value={nuevaPromo.descripcion} onChange={(e) => setNuevaPromo({ ...nuevaPromo, descripcion: e.target.value })} className="sm:col-span-3 px-3 py-2 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15 text-xs" />
+                <button type="submit" className="px-4 py-2 rounded-lg bg-[#B84A27] text-white text-xs font-semibold">Crear promoción</button>
               </form>
 
               <div className="grid sm:grid-cols-2 gap-4">
                 {promociones.map((pr) => (
-                  <div key={pr.id} className="bg-white p-4 rounded-2xl border border-[#241B15]/10 flex justify-between items-center">
-                    <div>
+                  <div key={pr.id} className="bg-white p-4 rounded-xl border border-[#1A1411]/10 flex justify-between items-center gap-3">
+                    <div className="min-w-0">
                       <span className="font-bold text-sm text-[#B84A27]">{pr.codigo}</span>
-                      <p className="font-semibold text-sm">{pr.nombre}</p>
-                      <p className="text-xs text-[#241B15]/60">{pr.descripcion}</p>
+                      <p className="font-semibold text-sm truncate">{pr.nombre}</p>
+                      <p className="text-xs text-[#1A1411]/60">{pr.descripcion}</p>
                     </div>
-                    <button
-                      onClick={() => togglePromo(pr)}
-                      className={`px-3 py-1.5 rounded-full text-xs font-bold ${pr.activa ? 'bg-emerald-100 text-emerald-800' : 'bg-stone-200 text-stone-700'}`}
-                    >
-                      {pr.activa ? 'Activa' : 'Inactiva'}
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        onClick={() => togglePromo(pr)}
+                        className={`px-3 py-1 rounded text-xs font-bold ${pr.activa ? 'bg-emerald-100 text-emerald-800' : 'bg-stone-200 text-stone-700'}`}
+                      >
+                        {pr.activa ? 'Activa' : 'Inactiva'}
+                      </button>
+                      <button onClick={() => eliminarPromo(pr.id)} className="p-1.5 rounded hover:bg-rose-50 text-rose-600">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
             </div>
           )}
 
+          {/* ================= USUARIOS ================= */}
           {tab === 'usuarios' && (
             <div className="space-y-4">
-              <form onSubmit={crearUsuario} className="bg-white p-4 rounded-2xl border border-[#241B15]/10 grid sm:grid-cols-5 gap-3">
-                <input required placeholder="Nombre" value={nuevoUsuario.nombre} onChange={(e) => setNuevoUsuario({ ...nuevoUsuario, nombre: e.target.value })} className="px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#241B15]/15 text-xs" />
-                <input required type="email" placeholder="Correo" value={nuevoUsuario.email} onChange={(e) => setNuevoUsuario({ ...nuevoUsuario, email: e.target.value })} className="px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#241B15]/15 text-xs" />
-                <input required type="password" placeholder="Contraseña" value={nuevoUsuario.password} onChange={(e) => setNuevoUsuario({ ...nuevoUsuario, password: e.target.value })} className="px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#241B15]/15 text-xs" />
-                <select value={nuevoUsuario.rol} onChange={(e) => setNuevoUsuario({ ...nuevoUsuario, rol: e.target.value })} className="px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#241B15]/15 text-xs">
+              <form onSubmit={crearUsuario} className="bg-white p-4 rounded-xl border border-[#1A1411]/10 grid sm:grid-cols-5 gap-3">
+                <input required placeholder="Nombre" value={nuevoUsuario.nombre} onChange={(e) => setNuevoUsuario({ ...nuevoUsuario, nombre: e.target.value })} className="px-3 py-2 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15 text-xs" />
+                <input required type="email" placeholder="Correo" value={nuevoUsuario.email} onChange={(e) => setNuevoUsuario({ ...nuevoUsuario, email: e.target.value })} className="px-3 py-2 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15 text-xs" />
+                <input required type="password" placeholder="Contraseña" value={nuevoUsuario.password} onChange={(e) => setNuevoUsuario({ ...nuevoUsuario, password: e.target.value })} className="px-3 py-2 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15 text-xs" />
+                <select value={nuevoUsuario.rol} onChange={(e) => setNuevoUsuario({ ...nuevoUsuario, rol: e.target.value })} className="px-3 py-2 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15 text-xs">
                   <option value="MOZO">Mozo</option>
                   <option value="CHEF">Chef</option>
                   <option value="ADMIN">Administrador</option>
                 </select>
-                <button type="submit" className="px-4 py-2 rounded-xl bg-[#B84A27] text-white text-xs font-semibold">Crear personal</button>
+                <button type="submit" className="px-4 py-2 rounded-lg bg-[#B84A27] text-white text-xs font-semibold">Crear personal</button>
               </form>
 
-              <div className="bg-white p-4 rounded-2xl border border-[#241B15]/10 overflow-x-auto">
+              <div className="bg-white rounded-xl border border-[#1A1411]/10 overflow-x-auto">
                 <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b border-[#241B15]/10 text-left text-[#241B15]/60">
-                      <th className="py-2">Nombre</th>
-                      <th className="py-2">Correo</th>
-                      <th className="py-2">Rol</th>
-                      <th className="py-2">Estado</th>
+                  <thead className="bg-[#FAF6F0] text-[#1A1411]/60">
+                    <tr className="text-left">
+                      <th className="py-2.5 px-4">Nombre</th>
+                      <th className="py-2.5 px-3">Correo</th>
+                      <th className="py-2.5 px-3">Rol asignado</th>
+                      <th className="py-2.5 px-4 text-right">Estado</th>
                     </tr>
                   </thead>
                   <tbody>
                     {usuarios.map((u) => (
-                      <tr key={u.id} className="border-b border-[#241B15]/5">
-                        <td className="py-2.5 font-semibold">{u.nombre}</td>
-                        <td className="py-2.5">{u.email}</td>
-                        <td className="py-2.5 font-bold">{u.rol}</td>
-                        <td className="py-2.5">
+                      <tr key={u.id} className="border-t border-[#1A1411]/6">
+                        <td className="py-2.5 px-4 font-semibold">{u.nombre}</td>
+                        <td className="py-2.5 px-3">{u.email}</td>
+                        <td className="py-2.5 px-3">
+                          <select
+                            value={u.rol}
+                            onChange={(e) => actualizarUsuario(u, { rol: e.target.value })}
+                            className="px-2 py-1 rounded border border-[#1A1411]/15 bg-[#FAF6F0] text-xs font-semibold"
+                          >
+                            <option value="ADMIN">ADMIN</option>
+                            <option value="CHEF">CHEF</option>
+                            <option value="MOZO">MOZO</option>
+                            <option value="CLIENTE">CLIENTE</option>
+                          </select>
+                        </td>
+                        <td className="py-2.5 px-4 text-right">
                           <button
-                            onClick={() => toggleUsuario(u)}
-                            className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${u.activo ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}
+                            onClick={() => actualizarUsuario(u, { activo: !u.activo })}
+                            className={`px-2.5 py-1 rounded text-[11px] font-bold ${u.activo ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}
                           >
                             {u.activo ? 'Activo' : 'Desactivado'}
                           </button>
@@ -770,64 +1157,65 @@ export default function AdminPage() {
             </div>
           )}
 
+          {/* ================= RESEÑAS ================= */}
           {tab === 'resenas' && (
             <div className="space-y-4">
-              <div className="bg-white p-5 rounded-2xl border border-[#241B15]/10 flex items-center gap-6">
+              <div className="bg-white p-5 rounded-xl border border-[#1A1411]/10 flex items-center gap-8">
                 <div>
-                  <p className="text-xs text-[#241B15]/60">Promedio general</p>
+                  <p className="text-xs text-[#1A1411]/55">Promedio general</p>
                   <p className="font-display font-bold text-3xl text-[#C89B3C]">{resenasData.promedioGeneral} ★</p>
                 </div>
                 <div>
-                  <p className="text-xs text-[#241B15]/60">Total de reseñas</p>
+                  <p className="text-xs text-[#1A1411]/55">Total de reseñas</p>
                   <p className="font-display font-bold text-3xl">{resenasData.total}</p>
                 </div>
               </div>
               <div className="grid sm:grid-cols-2 gap-4">
                 {resenasData.resenas.map((r) => (
-                  <div key={r.id} className="bg-white p-4 rounded-2xl border border-[#241B15]/10 space-y-2">
+                  <div key={r.id} className="bg-white p-4 rounded-xl border border-[#1A1411]/10 space-y-1.5">
                     <div className="flex justify-between text-xs font-bold">
                       <span>{r.pedido?.codigo} ({r.pedido?.mesa?.codigo})</span>
                       <span className="text-[#C89B3C]">{r.calificacionGeneral}/5 ★</span>
                     </div>
-                    <p className="text-sm text-[#241B15]/80">{r.comentario || 'Sin comentario escrito.'}</p>
+                    <p className="text-sm text-[#1A1411]/80">{r.comentario || 'Sin comentario escrito.'}</p>
                   </div>
                 ))}
               </div>
             </div>
           )}
 
+          {/* ================= REPORTES Y CSV ================= */}
           {tab === 'reportes' && resumen && (
-            <div className="bg-white p-6 rounded-2xl border border-[#241B15]/10 space-y-5">
+            <div className="bg-white p-6 rounded-xl border border-[#1A1411]/10 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h3 className="font-display font-bold text-lg">Reportes y Exportación</h3>
-                  <p className="text-xs text-[#241B15]/60">Descarga el detalle de pedidos y pagos del periodo seleccionado.</p>
+                  <h3 className="font-display font-bold text-lg">Reportes y Exportación CSV</h3>
+                  <p className="text-xs text-[#1A1411]/60">Descarga el detalle de pedidos, importes y pagos del periodo.</p>
                 </div>
                 <button
                   onClick={descargarCSV}
-                  className="px-4 py-2.5 rounded-xl bg-[#3E5641] text-white text-xs font-bold inline-flex items-center gap-2 hover:bg-[#314534]"
+                  className="px-4 py-2 rounded-lg bg-[#3E5641] text-white text-xs font-bold inline-flex items-center gap-2 hover:bg-[#314534]"
                 >
                   <Download className="w-4 h-4" /> Exportar CSV
                 </button>
               </div>
 
               <div className="grid sm:grid-cols-2 gap-4">
-                <div className="p-4 rounded-xl bg-[#FAF6F0] border border-[#241B15]/10">
-                  <h4 className="font-bold text-xs uppercase tracking-wider text-[#241B15]/60 mb-2">Métodos de Pago</h4>
+                <div className="p-4 rounded-xl bg-[#FAF6F0] border border-[#1A1411]/10">
+                  <h4 className="font-bold text-xs uppercase tracking-wider text-[#1A1411]/60 mb-2">Métodos de Pago</h4>
                   {resumen.metodosPago.map((m) => (
                     <div key={m.metodo} className="flex justify-between text-sm py-1">
                       <span>{m.metodo}</span>
-                      <span className="font-bold">{m.cantidad}</span>
+                      <span className="font-bold tabular-nums">{m.cantidad}</span>
                     </div>
                   ))}
                 </div>
-
-                <div className="p-4 rounded-xl bg-[#FAF6F0] border border-[#241B15]/10">
-                  <h4 className="font-bold text-xs uppercase tracking-wider text-[#241B15]/60 mb-2">Pedidos por Estado</h4>
+                <div className="p-4 rounded-xl bg-[#FAF6F0] border border-[#1A1411]/10">
+                  <h4 className="font-bold text-xs uppercase tracking-wider text-[#1A1411]/60 mb-2">Pedidos por Estado</h4>
                   {resumen.pedidosPorEstado.map((e) => (
                     <div key={e.estado} className="flex justify-between text-sm py-1">
                       <span>{e.estado}</span>
-                      <span className="font-bold">{e.cantidad}</span>
+                      <span className="font-bold tabular-nums">{e.cantidad}</span>
                     </div>
                   ))}
                 </div>
@@ -836,6 +1224,123 @@ export default function AdminPage() {
           )}
         </main>
       </div>
+
+      {/* Modal Crear / Editar Plato */}
+      {platoModalOpen && (
+        <div className="fixed inset-0 z-50 bg-[#1A1411]/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <form onSubmit={guardarPlato} className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-[#1A1411]/10 pb-3">
+              <h3 className="font-display font-bold text-lg">{platoEditId ? 'Editar Plato' : 'Nuevo Plato'}</h3>
+              <button type="button" onClick={() => setPlatoModalOpen(false)}>
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-3 text-xs">
+              <div className="sm:col-span-2">
+                <label className="block font-semibold mb-1">Nombre del plato</label>
+                <input required value={platoForm.nombre} onChange={(e) => setPlatoForm({ ...platoForm, nombre: e.target.value })} className="w-full px-3 py-2 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15" />
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Categoría</label>
+                <select value={platoForm.categoriaId} onChange={(e) => setPlatoForm({ ...platoForm, categoriaId: e.target.value })} className="w-full px-3 py-2 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15">
+                  {categorias.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Precio base (S/)</label>
+                <input required type="number" step="0.5" min="1" value={platoForm.precioBase} onChange={(e) => setPlatoForm({ ...platoForm, precioBase: e.target.value })} className="w-full px-3 py-2 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15" />
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Tiempo prep. (min)</label>
+                <input required type="number" min="1" value={platoForm.tiempoPrepMin} onChange={(e) => setPlatoForm({ ...platoForm, tiempoPrepMin: e.target.value })} className="w-full px-3 py-2 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15" />
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Foto predefinida</label>
+                <select onChange={(e) => e.target.value && setPlatoForm({ ...platoForm, imagenUrl: e.target.value })} className="w-full px-3 py-2 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15">
+                  <option value="">Elegir de galería...</option>
+                  {FOTOS_PLATOS.map((f) => <option key={f.url} value={f.url}>{f.label}</option>)}
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-semibold mb-1">URL o ruta de imagen</label>
+                <input required value={platoForm.imagenUrl} onChange={(e) => setPlatoForm({ ...platoForm, imagenUrl: e.target.value })} className="w-full px-3 py-2 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15" />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-semibold mb-1">Descripción</label>
+                <textarea required rows={2} value={platoForm.descripcion} onChange={(e) => setPlatoForm({ ...platoForm, descripcion: e.target.value })} className="w-full px-3 py-2 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15" />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-semibold mb-1">Ingredientes (separados por coma)</label>
+                <input value={platoForm.ingredientes} onChange={(e) => setPlatoForm({ ...platoForm, ingredientes: e.target.value })} className="w-full px-3 py-2 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15" />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-semibold mb-1">Alérgenos (separados por coma)</label>
+                <input value={platoForm.alergenos} onChange={(e) => setPlatoForm({ ...platoForm, alergenos: e.target.value })} className="w-full px-3 py-2 rounded-lg bg-[#FAF6F0] border border-[#1A1411]/15" />
+              </div>
+              <label className="flex items-center gap-2 font-medium">
+                <input type="checkbox" checked={platoForm.recomendadoChef} onChange={(e) => setPlatoForm({ ...platoForm, recomendadoChef: e.target.checked })} />
+                Recomendado del chef
+              </label>
+              <label className="flex items-center gap-2 font-medium">
+                <input type="checkbox" checked={platoForm.activo} onChange={(e) => setPlatoForm({ ...platoForm, activo: e.target.checked })} />
+                Plato activo
+              </label>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setPlatoModalOpen(false)} className="px-4 py-2 rounded-lg border border-[#1A1411]/15 text-xs font-semibold">
+                Cancelar
+              </button>
+              <button type="submit" className="px-5 py-2 rounded-lg bg-[#B84A27] text-white text-xs font-semibold">
+                {platoEditId ? 'Guardar cambios' : 'Crear plato'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal Detalle de Pedido */}
+      {pedidoDetalle && (
+        <div className="fixed inset-0 z-50 bg-[#1A1411]/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#1A1411]/10 pb-3">
+              <div>
+                <h3 className="font-display font-bold text-lg">{pedidoDetalle.codigo}</h3>
+                <p className="text-xs text-[#1A1411]/60">{pedidoDetalle.mesa?.codigo} • {formatHoraLima(pedidoDetalle.fechaCreacion)}</p>
+              </div>
+              <button onClick={() => setPedidoDetalle(null)}><X className="w-5 h-5" /></button>
+            </div>
+
+            <div className="flex gap-2">
+              <EstadoPedidoBadge estado={pedidoDetalle.estadoPedido} />
+              <EstadoPagoBadge estado={pedidoDetalle.estadoPago} />
+            </div>
+
+            <div className="space-y-1.5 text-xs border-y border-[#1A1411]/10 py-3">
+              {pedidoDetalle.detalles?.map((d) => (
+                <div key={d.id} className="flex justify-between">
+                  <span>{d.cantidad}x {d.nombrePlato}</span>
+                  <span className="font-semibold tabular-nums">{formatPEN(d.subtotal)}</span>
+                </div>
+              ))}
+              <div className="flex justify-between font-bold text-sm pt-2 border-t border-[#1A1411]/10">
+                <span>Total</span>
+                <span className="text-[#B84A27] tabular-nums">{formatPEN(pedidoDetalle.total)}</span>
+              </div>
+            </div>
+
+            {['PENDIENTE_PAGO', 'CONFIRMADO'].includes(pedidoDetalle.estadoPedido) && (
+              <button
+                onClick={() => cambiarEstadoPedidoAdmin(pedidoDetalle.id, 'CANCELADO')}
+                className="w-full py-2 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold hover:bg-rose-100"
+              >
+                Cancelar pedido y restituir stock
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       <AsistenteDrawer
         abierto={asistenteAbierto}

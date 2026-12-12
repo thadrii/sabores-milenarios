@@ -1,18 +1,17 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { UtensilsCrossed, QrCode, ArrowRight, Clock, MapPin, Sparkles, Lock } from 'lucide-react'
+import { UtensilsCrossed, QrCode, ArrowRight, Clock, MapPin, Lock, Printer } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { apiFetch } from '../services/api'
 import { useAuth } from '../context/AuthContext'
 import { formatPEN } from '../utils/formato'
-import MesaQRModal from '../components/MesaQRModal'
 
 export default function HomePage() {
   const { usuario } = useAuth()
   const [mesas, setMesas] = useState([])
   const [carta, setCarta] = useState(null)
   const [pisoActivo, setPisoActivo] = useState(1)
-  const [mesaQR, setMesaQR] = useState(null)
+  const [mesaSelCodigo, setMesaSelCodigo] = useState('MESA-01')
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -35,6 +34,8 @@ export default function HomePage() {
       }))
 
   const mesasPiso = listaMesas.filter((m) => m.piso === pisoActivo)
+  const mesaSeleccionada = listaMesas.find((m) => m.codigo === mesaSelCodigo) || listaMesas[0]
+  const urlMesaSeleccionada = `${window.location.origin}/mesa/${mesaSeleccionada.codigo}`
 
   const rutaPanel = usuario?.rol === 'ADMIN'
     ? '/admin'
@@ -46,41 +47,41 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen bg-[#FAF6F0] text-[#1A1411]">
-      {/* Header limpio orientado al comensal */}
+      {/* Header limpio de una línea */}
       <header className="sticky top-0 z-30 bg-[#FAF6F0]/95 backdrop-blur-md border-b border-[#1A1411]/10">
-        <div className="max-w-6xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#B84A27] flex items-center justify-center text-white">
+        <div className="max-w-6xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-3">
+          <Link to="/" className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-[#B84A27] flex items-center justify-center text-white shrink-0">
               <UtensilsCrossed className="w-4 h-4" />
             </div>
-            <div>
-              <span className="font-display font-bold text-lg sm:text-xl tracking-tight block leading-none">
+            <div className="min-w-0">
+              <span className="font-display font-bold text-base sm:text-xl tracking-tight block leading-none truncate">
                 Sabores Milenarios
               </span>
-              <span className="text-[10px] uppercase tracking-[0.2em] text-[#1A1411]/55">
+              <span className="text-[10px] uppercase tracking-[0.18em] text-[#1A1411]/55 block mt-0.5">
                 Barranco • Lima
               </span>
             </div>
           </Link>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-4 shrink-0">
             {rutaPanel && (
               <Link
                 to={rutaPanel}
-                className="px-3 py-1.5 rounded-full bg-[#3E5641] text-white text-xs font-semibold hover:bg-[#314534] transition-colors"
+                className="hidden sm:inline-block text-xs font-semibold text-[#3E5641] hover:underline"
               >
                 Mi Panel ({usuario.rol})
               </Link>
             )}
             <a
               href="#carta-preview"
-              className="hidden sm:inline-block px-3 py-1.5 text-xs font-semibold text-[#1A1411]/75 hover:text-[#B84A27]"
+              className="hidden md:inline-block text-xs font-semibold text-[#1A1411]/75 hover:text-[#B84A27]"
             >
               La Carta
             </a>
             <a
               href="#mesas-qr"
-              className="px-4 py-2 rounded-full bg-[#1A1411] text-[#FAF6F0] text-xs font-semibold hover:bg-[#B84A27] transition-colors inline-flex items-center gap-1.5"
+              className="px-4 py-2 rounded-full bg-[#1A1411] text-[#FAF6F0] text-xs font-semibold hover:bg-[#B84A27] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <QrCode className="w-3.5 h-3.5" />
               <span>Pedir en mesa</span>
@@ -89,19 +90,19 @@ export default function HomePage() {
         </div>
       </header>
 
-      {/* Hero Editorial Luminoso (estilo restaurante real, 1 pantalla) */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-8 py-10 sm:py-16 lg:py-20 grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-        <div className="lg:col-span-6 space-y-6">
+      {/* Hero Editorial */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-8 py-10 sm:py-16 grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+        <div className="lg:col-span-6 space-y-5">
           <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#B84A27]">
             Cocina Peruana Contemporánea
           </p>
 
-          <h1 className="font-display text-4xl sm:text-5xl lg:text-[3.4rem] font-bold tracking-tight leading-[1.06] text-[#1A1411]">
+          <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-tight leading-[1.08] text-[#1A1411]">
             Sazón de hogar, fuego de brasas y mesa digital.
           </h1>
 
           <p className="text-base text-[#1A1411]/75 max-w-lg leading-relaxed">
-            Descubre nuestra carta fresca del día preparada al momento. Escanea el código QR de tu mesa para ordenar, consultar ingredientes con el asistente y seguir tu pedido en cocina.
+            Explora nuestra carta fresca del día preparada al momento. Escanea el QR de tu mesa para ordenar sin esperas, consultar ingredientes y seguir tu comanda en cocina.
           </p>
 
           <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -117,7 +118,7 @@ export default function HomePage() {
               className="px-6 py-3.5 rounded-full border border-[#1A1411]/20 text-sm font-semibold hover:bg-[#EFE7DA] transition-colors inline-flex items-center gap-2"
             >
               <QrCode className="w-4 h-4" />
-              <span>Ver códigos QR</span>
+              <span>Elegir mesa</span>
             </a>
           </div>
 
@@ -127,9 +128,6 @@ export default function HomePage() {
             </span>
             <span className="inline-flex items-center gap-1.5">
               <MapPin className="w-4 h-4 text-[#B84A27]" /> Av. Grau, Barranco
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-[#3E5641]" /> Asistente en mesa
             </span>
           </div>
         </div>
@@ -164,7 +162,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Muestra real de la Carta */}
+      {/* Carta de Hoy */}
       {platosDestacados.length > 0 && (
         <section id="carta-preview" className="bg-white border-y border-[#1A1411]/10 py-14">
           <div className="max-w-6xl mx-auto px-4 sm:px-8 space-y-8">
@@ -213,71 +211,99 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* Códigos QR reales escaneables por mesa */}
-      <section id="mesas-qr" className="max-w-6xl mx-auto px-4 sm:px-8 py-14 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#B84A27]">Acceso en Salón</p>
-            <h2 className="font-display text-3xl font-bold mt-1">Escanea el QR de tu mesa</h2>
-            <p className="text-sm text-[#1A1411]/65 mt-1">
-              Cada código QR abre directamente la carta digital asociada a su mesa. Toca cualquier mesa para ampliar su QR o ingresar.
-            </p>
+      {/* Estación única de QR por mesa (limpia, sin 12 cajas repetitivas) */}
+      <section id="mesas-qr" className="max-w-6xl mx-auto px-4 sm:px-8 py-14">
+        <div className="bg-white rounded-3xl border border-[#1A1411]/10 p-6 sm:p-10 grid lg:grid-cols-12 gap-8 items-center shadow-xs">
+          <div className="lg:col-span-7 space-y-5">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#B84A27]">Acceso en Salón</p>
+              <h2 className="font-display text-3xl font-bold mt-1">Escanea el QR de tu mesa</h2>
+              <p className="text-sm text-[#1A1411]/65 mt-1">
+                Elige una mesa para generar su código QR real o abrir directamente su carta digital.
+              </p>
+            </div>
+
+            <div className="inline-flex p-1 rounded-xl bg-[#FAF6F0] border border-[#1A1411]/10">
+              {[
+                { id: 1, label: 'Piso 1 • Salón' },
+                { id: 2, label: 'Piso 2 • Terraza' }
+              ].map((p) => (
+                <button
+                  key={p.id}
+                  onClick={() => {
+                    setPisoActivo(p.id)
+                    const primera = listaMesas.find((m) => m.piso === p.id)
+                    if (primera) setMesaSelCodigo(primera.codigo)
+                  }}
+                  className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                    pisoActivo === p.id ? 'bg-[#1A1411] text-[#FAF6F0]' : 'text-[#1A1411]/70'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+              {mesasPiso.map((m) => {
+                const sel = m.codigo === mesaSeleccionada.codigo
+                return (
+                  <button
+                    key={m.codigo}
+                    type="button"
+                    onClick={() => setMesaSelCodigo(m.codigo)}
+                    className={`py-3 px-2 rounded-xl border text-center transition-all ${
+                      sel
+                        ? 'bg-[#1A1411] text-[#FAF6F0] border-[#1A1411] shadow-sm'
+                        : 'bg-[#FAF6F0] text-[#1A1411] border-[#1A1411]/10 hover:border-[#B84A27]'
+                    }`}
+                  >
+                    <span className="font-display font-bold text-sm block">{m.codigo.replace('MESA-', 'M-')}</span>
+                    <span className={`text-[10px] ${sel ? 'text-[#FAF6F0]/70' : 'text-[#1A1411]/55'}`}>
+                      {m.capacidad} pers.
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
           </div>
 
-          <div className="inline-flex p-1 rounded-full bg-[#EFE7DA] border border-[#1A1411]/10 self-start sm:self-auto">
-            {[
-              { id: 1, label: 'Piso 1 • Salón' },
-              { id: 2, label: 'Piso 2 • Terraza' }
-            ].map((p) => (
+          <div className="lg:col-span-5 bg-[#FAF6F0] rounded-2xl p-6 border border-[#1A1411]/10 flex flex-col items-center text-center gap-4">
+            <div className="w-full flex items-center justify-between text-xs">
+              <span className="font-display font-bold text-base">{mesaSeleccionada.codigo}</span>
+              <span className="text-[#1A1411]/60">Piso {mesaSeleccionada.piso} • {mesaSeleccionada.capacidad}p</span>
+            </div>
+
+            <div className="p-4 bg-white rounded-2xl border border-[#1A1411]/10 shadow-xs">
+              <QRCodeSVG
+                value={urlMesaSeleccionada}
+                size={180}
+                bgColor="#FFFFFF"
+                fgColor="#1A1411"
+                level="M"
+              />
+            </div>
+
+            <div className="w-full grid grid-cols-2 gap-2.5">
               <button
-                key={p.id}
-                onClick={() => setPisoActivo(p.id)}
-                className={`px-4 py-1.5 rounded-full text-xs font-bold transition-colors ${
-                  pisoActivo === p.id ? 'bg-[#1A1411] text-[#FAF6F0]' : 'text-[#1A1411]/70'
-                }`}
+                type="button"
+                onClick={() => window.print()}
+                className="py-2.5 px-3 rounded-xl border border-[#1A1411]/20 bg-white text-xs font-bold hover:bg-[#EFE7DA] inline-flex items-center justify-center gap-1.5"
               >
-                {p.label}
+                <Printer className="w-3.5 h-3.5" /> Imprimir
               </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-          {mesasPiso.map((m) => {
-            const urlMesa = `${window.location.origin}/mesa/${m.codigo}`
-            return (
-              <div
-                key={m.codigo}
-                className="bg-white rounded-2xl p-3.5 border border-[#1A1411]/10 hover:border-[#B84A27] hover:shadow-md transition-all flex flex-col items-center gap-3"
+              <button
+                type="button"
+                onClick={() => navigate(`/mesa/${mesaSeleccionada.codigo}`)}
+                className="py-2.5 px-3 rounded-xl bg-[#B84A27] text-white text-xs font-bold hover:bg-[#96381A] inline-flex items-center justify-center gap-1.5"
               >
-                <div className="w-full flex items-center justify-between">
-                  <span className="font-display font-bold text-sm">{m.codigo}</span>
-                  <span className="text-[10px] font-semibold text-[#1A1411]/55">{m.capacidad}p</span>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setMesaQR(m)}
-                  className="p-2 rounded-xl bg-[#FAF6F0] border border-[#1A1411]/10 hover:bg-white transition-colors"
-                  title={`Ampliar QR de ${m.codigo}`}
-                >
-                  <QRCodeSVG value={urlMesa} size={96} bgColor="#FAF6F0" fgColor="#1A1411" level="M" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => navigate(`/mesa/${m.codigo}`)}
-                  className="w-full py-2 rounded-xl bg-[#1A1411] text-[#FAF6F0] text-xs font-semibold hover:bg-[#B84A27] transition-colors"
-                >
-                  Abrir mesa
-                </button>
-              </div>
-            )
-          })}
+                Abrir mesa <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* Footer limpio con acceso discreto al personal */}
       <footer className="bg-[#1A1411] text-[#FAF6F0]/75 py-8 border-t border-white/10">
         <div className="max-w-6xl mx-auto px-4 sm:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
           <div className="flex items-center gap-2">
@@ -287,6 +313,11 @@ export default function HomePage() {
           </div>
 
           <div className="flex items-center gap-4">
+            {rutaPanel && (
+              <Link to={rutaPanel} className="text-[#C89B3C] hover:underline">
+                Ir a {usuario.rol}
+              </Link>
+            )}
             <Link
               to="/login"
               className="inline-flex items-center gap-1.5 text-[#FAF6F0]/65 hover:text-[#C89B3C] transition-colors"
@@ -297,8 +328,6 @@ export default function HomePage() {
           </div>
         </div>
       </footer>
-
-      <MesaQRModal mesa={mesaQR} onCerrar={() => setMesaQR(null)} />
     </div>
   )
 }
